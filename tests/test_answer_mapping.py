@@ -160,6 +160,22 @@ class MapAnswersTests(unittest.TestCase):
         self.assertEqual(answers["Height"], "5 foot 8")
         self.assertEqual(answers["Weight"], "150 pounds")
 
+    def test_trims_terminal_punctuation_for_categorical_and_contact_scalars(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    6,
+                    "Would you relocate? No. Call until? 5 PM. "
+                    "Do you have children? No.",
+                ),
+            )
+        )
+
+        self.assertEqual(answers["Would you relocate?"], "No")
+        self.assertEqual(answers["Call until"], "5 PM")
+        self.assertEqual(answers["Do you have children?"], "No")
+
     def test_keeps_preferred_age_range_and_explicit_younger_older_description(self):
         answers = map_answers(
             (

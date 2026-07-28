@@ -100,18 +100,38 @@ _COMMENT_FIELDS = {
     "Do you have any pet allergies?": "Pet allergies - Additional information",
     "Following occupations are acceptable": "Following occupation are acceptable - Comments",
 }
-_SCALAR_HEADERS = {
-    "Location Street Address",
-    "Location Postal/Zip code",
-    "Location City",
-    "Gender",
-    "Ethnicity",
-    "Height",
-    "Weight",
-    "Distance willing to travel",
-    "Preferred age in partner",
-    "Highest education level completed",
+# Keep every workbook-facing prompt in exactly one category. New prompt keys are
+# scalar by default; prose-bearing fields must be explicitly designated narrative.
+_NARRATIVE_HEADERS = {
+    "Cultural/ethnic background",
+    "Member's most attractive physical traits",
+    "Interest area - Comments",
+    "Activities/hobbies I enjoy",
+    "Other activities/hobbies",
+    "Places",
+    "Favorite food/restaurants - Comments",
+    "Favorite type of music - Comments",
+    "Preferred reading material - Comments",
+    "Most attractive personality traits?",
+    "Is there anything else you would like to share about yourself?",
+    "Names, ages and employment/education status of children",
+    "Custody arrangements",
+    "Pet allergies - Additional information",
+    "Tell me a few words about your occupation",
+    "Faith/religion - Additional information",
+    "Preferred physical traits in partner",
+    "Preferred personality traits in partner",
+    "Activities I want to share with my partner",
+    "Preferred activities - Comments",
+    "Accept partner with children - Comments",
+    "Faith/religion/denomination preferences",
+    "Following occupation are acceptable - Comments",
+    "What type of relationship are you looking for?",
 }
+_SCALAR_HEADERS = frozenset(
+    key for key, _aliases in _PROMPTS
+    if not key.startswith("__") and key not in _NARRATIVE_HEADERS
+)
 
 PROMPT_RULES = tuple(QuestionRule(key, tuple(_prompt(alias) for alias in aliases)) for key, aliases in _PROMPTS) + (
     QuestionRule(_FOLLOW_UP_KEY, tuple(_prompt(alias) for alias in _FOLLOW_UP_PATTERNS)),
