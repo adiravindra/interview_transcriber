@@ -8,11 +8,11 @@ will contain no personal data.
 
 ## Workbook Structure
 
-- File: `interview_profiles_template.xlsx`
+- File: `excels/interview_profiles_template.xlsx`
 - Worksheet: `Interviews`
 - Records: one interview per row
 - Columns: 119 total
-- First data row: blank and ready for future output
+- Template state: header-only, with row 2 ready for the first interview
 
 The first three columns will be:
 
@@ -33,14 +33,13 @@ the `Transcript Link` cell to a matching file such as:
 audio_transcripts/interview_000001_transcript.txt
 ```
 
-The template will leave the link cells blank because it contains no interview
+The template will contain no link values because it contains no interview
 records.
 
 ## Formatting
 
-- Preserve the reference's single-table layout, Calibri 11 body font, bold
+- Preserve the reference's single-sheet layout, Calibri 11 body font, bold
   centered headers, and thin borders.
-- Keep table filters available.
 - Wrap long header labels and set practical column widths.
 - Freeze the header row and first three metadata columns.
 - Leave the sheet gridlines visible, matching the reference.
@@ -51,7 +50,7 @@ records.
 - Confirm the workbook contains exactly one worksheet and 119 headers.
 - Confirm the first three headers and all 116 preserved reference headers are
   in the specified order.
-- Confirm there is no copied personal data.
+- Confirm there are no data records or copied personal data.
 - Inspect key ranges and scan for formula errors.
 - Render the worksheet in sections and visually check header readability,
   borders, alignment, and blank data cells.

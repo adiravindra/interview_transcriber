@@ -109,10 +109,11 @@ The MVP will not perform advanced speaker recognition. Speaker roles will be app
 
 ## Project Structure
 
+* `docs/` - project documentation and implementation notes
 * `src/` - future application modules
 * `tests/` - automated tests added as behavior is implemented
 * `audio_transcripts/` - generated transcript artifacts
-* `excels/` - generated Excel workbooks
+* `excels/` - the clean workbook template and generated Excel workbooks
 
 ## Environment Setup
 

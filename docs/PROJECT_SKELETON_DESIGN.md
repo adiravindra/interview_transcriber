@@ -21,9 +21,10 @@ interview_transcriber/
 ├── tests/
 ├── audio_transcripts/
 ├── excels/
+├── docs/
+│   └── README.md
 ├── requirements.txt
-├── .gitignore
-└── README.md
+└── .gitignore
 ```
 
 Each Python file will contain only a module docstring explaining its intended

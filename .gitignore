@@ -7,3 +7,4 @@ audio_transcripts/*
 
 excels/*
 !excels/.gitkeep
+!excels/interview_profiles_template.xlsx

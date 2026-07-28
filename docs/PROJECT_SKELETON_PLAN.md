@@ -39,7 +39,7 @@ standard-library verification commands.
 
 **Interfaces:**
 
-- Consumes: The responsibilities and workflow documented in `README.md`.
+- Consumes: The responsibilities and workflow documented in `docs/README.md`.
 - Produces: Comment-only placeholders for each future pipeline component.
 
 - [ ] Create each source file with a module docstring that names its future
@@ -121,7 +121,7 @@ excels/*
 
 **Files:**
 
-- Modify: `README.md`
+- Modify: `docs/README.md`
 
 **Interfaces:**
 
@@ -189,4 +189,4 @@ deactivate
 - [ ] Parse every `src/*.py` file with Python's `ast` module and confirm all
       seven modules contain only a single module docstring.
 - [ ] Run `git status --short` and inspect the complete change set.
-- [ ] Compare the final tree against `PROJECT_SKELETON_DESIGN.md`.
+- [ ] Compare the final tree against `docs/PROJECT_SKELETON_DESIGN.md`.
