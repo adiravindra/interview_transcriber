@@ -6,9 +6,21 @@ from models import QuestionRule, TranscriptSegment
 from speaker_assignment import find_question_occurrences
 
 
+_TERMINAL_ALIASES = {
+    "and a cell number", "and a mobile", "and do you own or rent",
+    "and your age", "and your work", "and your work now", "any animal allergies",
+    "any criminal record", "any grandchildren", "any height preference",
+    "any pet allergies", "any pets", "do you live alone", "do you own or rent",
+    "do you read", "favorite music", "gender", "height preference",
+    "postal code", "what age range", "which gender",
+}
+
+
 def _prompt(phrase: str) -> str:
     """Match a complete spoken prompt with flexible internal whitespace."""
     escaped = re.escape(phrase).replace(r"\ ", r"\s+")
+    if phrase.lower() in _TERMINAL_ALIASES:
+        return rf"(?<!\w){escaped}(?!\w)(?:\s*[.?!](?=\s|$)|\s*$)"
     return rf"(?<!\w){escaped}(?!\w)[.?!]*"
 
 
@@ -138,8 +150,8 @@ PROMPT_RULES = tuple(QuestionRule(key, tuple(_prompt(alias) for alias in aliases
 )
 
 _ACKNOWLEDGEMENT = re.compile(
-    r"\s+(?:Noted|Good to know|That's useful|That goes in bold|That doesn't count|"
-    r"I'll put Robert in the middle name field|I'll flag(?:\s+[^.?!]+)?)[.!?]*\s*$",
+    r"(?<=[.!?])\s+(?:Noted|Good to know|That's useful|That goes in bold|"
+    r"That doesn't count|I'll flag(?:\s+[^.?!]+)?)[.!?]*\s*$",
     re.IGNORECASE,
 )
 _LEADING_INTERVIEWER = re.compile(
@@ -147,7 +159,7 @@ _LEADING_INTERVIEWER = re.compile(
     re.IGNORECASE,
 )
 _TRAILING_INTERVIEWER = re.compile(
-    r"\s+(?:"
+    r"(?<=[.!?])\s+(?:"
     r"Let's talk about what you enjoy\."
     r"|That's lovely, and it goes in your profile\. Now, some personal history\."
     r"|I love hearing that, now the important half\."
@@ -162,7 +174,7 @@ _TRAILING_INTERVIEWER = re.compile(
     r"|That's a very useful filter\."
     r"|Lovely\."
     r"|That's clear, and that's genuinely helpful\..*"
-    r"|Elina, that is the clearest answer I've had all month\..*"
+    r"|(?:[A-Z][a-z]+,\s+)?that is the clearest answer I've had all month\..*"
     r")\s*$",
     re.IGNORECASE | re.DOTALL,
 )
@@ -336,8 +348,18 @@ def _grandchildren_answer(value: str) -> str:
 
 def _pet_parts(value: str) -> dict[str, str]:
     lowered = value.lower()
-    if lowered.startswith("no"):
+    if (
+        lowered.startswith("no")
+        or re.search(r"\b(?:do not|don't)\s+(?:have|own).*\b(?:anymore|now)\b", lowered)
+        or "used to" in lowered and re.search(r"\b(?:do not|don't)\b", lowered)
+    ):
         return {"Do you have pets?": "No"}
+    explicit_current = (
+        re.match(r"\s*(?:yes|i do)\b", lowered)
+        or re.match(r"\s*(?:an?|one|two)\s+(?:rescue\s+)?(?:dog|cat|tortoise|bird|fish)\b", lowered)
+    )
+    if not explicit_current:
+        return {}
     result = {"Do you have pets?": "Yes"}
     if "tortoise" in lowered:
         result["Type of pet"] = "Other"
@@ -363,6 +385,8 @@ def _occupation_parts(value: str) -> dict[str, str]:
 
 def _hsv_answer(value: str) -> dict[str, str]:
     lowered = value.lower()
+    if re.match(r"\s*(?:no|i (?:do not|don't|would not|wouldn't))\b", lowered):
+        return {"Are you accepting of a partner with HSV?": "No"}
     if re.search(r"\byes\b", lowered) and not re.search(r"\b(maybe|if|but)\b", lowered):
         return {"Are you accepting of a partner with HSV?": "Yes"}
     if re.search(r"\b(maybe|if|depends|doctor)\b", lowered):

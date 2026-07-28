@@ -5,6 +5,167 @@ from qa_pairing import map_answers
 
 
 class MapAnswersTests(unittest.TestCase):
+    def test_supplied_real_prompt_alias_and_normalizer_matrix(self):
+        cases = (
+            ("email", "What's the best email to reach you on? Daniel.fernandis at example.com. And a cell number? 587-555-0134.", "Email", "Daniel.fernandis at example.com."),
+            ("cell", "And a cell number? 587-555-0134. Do you have a work number? I do, but please don't call it.", "Cell phone", "(587) 555-0134"),
+            ("call time", "How late in the evening can we call you? 9 p.m. is fine. After that, I'm usually asleep. Do you live alone or with others? Alone.", "Call until", "9 p.m. is fine. After that, I'm usually asleep."),
+            ("living arrangement", "Do you live alone or with others? Alone. My daughter stays with me every second weekend. Do you own or rent? I own.", "Live in", "Alone. My daughter stays with me every second weekend."),
+            ("accommodation", "Do you own or rent? I own small townhouse near Fish Creek Park. How far would you travel to meet someone? About 50 kilometers.", "Accommodation - You:", "I own small townhouse near Fish Creek Park"),
+            ("distance", "How far would you travel to meet someone? About 50 kilometers. So Calgary and just outside it. Would you relocate for the right person? Maybe.", "Number of km?", 50),
+            ("relocation", "Would you relocate for the right person? Maybe, Edmonton or Vancouver. Gender. Male.", "Would you relocate?", "Maybe, Edmonton or Vancouver"),
+            ("cultural background", "How would you describe your ethnic and cultural background? South Asian. My parents came from Goa in India. How tall are you? Five foot nine.", "Cultural/ethnic background", "South Asian. My parents came from Goa in India."),
+            ("weight", "Roughly, what do you weigh? 78 kilos. How would you describe your build? Average.", "Weight", "78 kilos"),
+            ("build", "How would you describe your build? Average, I'd like to say athletic, but I'd be lying. Hair color. Black.", "Body type/build", "Average, I'd like to say athletic, but I'd be lying"),
+            ("physical trait", "What do people usually notice first about you? My laugh, I think. People say it's loud. Do you smoke or drink? Non-smoker.", "Member's most attractive physical traits", "My laugh, I think. People say it's loud."),
+            ("interest", "Which areas interest you? Music, travel, and food. Anything to do with cooking, really. What hobbies do you actually do? I hike.", "Interest area", "Music, travel, and food. Anything to do with cooking, really."),
+            ("hobbies", "What hobbies do you actually do? I hike, I cook a lot, and I play guitar badly. Do you follow live sports? Hockey.", "Activities/hobbies I enjoy", "I hike, I cook a lot, and I play guitar badly."),
+            ("sports", "Do you follow live sports? Hockey, flame season tickets, though I share them with my brother. Do you enjoy traveling? Very much.", "Live sports", "Hockey, flame season tickets, though I share them with my brother"),
+            ("food", "Favorite food or restaurant type? Thai and Italian. I'm vegetarian, so I look for places that take that seriously. Favorite music? Jazz.", "Favorite type of food/restaurant", "Thai and Italian. I'm vegetarian, so I look for places that take that seriously."),
+            ("music", "Favorite music? Jazz and old rock. I go to live shows whenever I can. Do you read? Biographies mostly.", "Favorite type of music", "Jazz and old rock. I go to live shows whenever I can."),
+            ("reading", "Do you read? Biographies mostly. About a book a month. What would you say are your best personality traits? Patient.", "Preferred reading material", "Biographies mostly. About a book a month."),
+            ("self traits", "What would you say are your best personality traits? Patient, loyal. Anything else you'd want to match to know about you? I volunteer.", "Most attractive personality traits?", "Patient, loyal."),
+            ("marital", "What's your marital status? Divorced since March 2019. How long was the marriage? 11 years.", "Marital status", "Divorced"),
+            ("marriage length", "How long was the marriage? 11 years. Do you have children? Two.", "Length of marriage", "11 years"),
+            ("children", "Do you have children? Two. Meyer is 14 in grade 9. What's the custody arrangement? Shared.", "Number of children", 2),
+            ("custody", "What's the custody arrangement? Shared, Meyer is with me alternate weekends and half the holidays. Do you want more children? No.", "Custody arrangements", "Shared, Meyer is with me alternate weekends and half the holidays."),
+            ("pets", "Any pets? A rescue dog, Bruno. Any pet allergies? Cats, mildly.", "Type of pet", "Dog"),
+            ("allergies", "Any pet allergies? Cats, mildly. I can be around them. What's your highest completed education? Bachelor of Science.", "Do you have any pet allergies?", "Cats, mildly. I can be around them."),
+            ("education", "What's your highest completed education? Bachelor of Science. Computer science major, mathematics minor. And your work? I'm a software engineer.", "Degree", "Bachelor of Science"),
+            ("occupation", "And your work? I'm a software engineer. I build web systems for banks. May I ask about income range? This stays private. Between 80 and 100,000.", "Occupation/job type", "Software engineer"),
+            ("income", "May I ask about income range? This stays private. Between 80 and 100,000. Do you follow a face? Catholic.", "Income", "Between 80 and 100,000"),
+            ("faith", "Do you follow a face? Catholic, I go to Mass most Sundays, but I'm not strict about it. Any criminal record? One speeding ticket.", "Faith/Religion", "Catholic, I go to Mass most Sundays, but I'm not strict about it"),
+            ("criminal", "Any criminal record? One speeding ticket in 2011, nothing else. And how did you hear about Camelot introductions? A friend.", "Criminal record", "One speeding ticket in 2011, nothing else"),
+            ("referral", "And how did you hear about Camelot introductions? A friend from my hiking group. She met her husband through you. Which gender? Female.", "How did you hear about Camelot Introductions?", "A friend from my hiking group. She met her husband through you."),
+            ("partner gender", "Let's talk about who you're looking for, which gender. Female. What age range? 35 to 48.", "Preferred gender in partner", "Female"),
+            ("partner age", "What age range? 35 to 48, say five years younger to six years older. Any height preference? Not really.", "Preferred age in partner", "35 to 48, say five years younger to six years older"),
+            ("partner height", "Any height preference? Not really. Anything from five foot two to five foot nine. What builds are acceptable to you? Slim.", "Preferred height in partner", "Not really. Anything from five foot two to five foot nine."),
+            ("partner build", "What builds are acceptable to you? Slim, average, athletic, curvy. Do you prefer to date within your own ethnicity? No preference.", "In a partner, the following body type/build is acceptable", "Slim, average, athletic, curvy"),
+            ("same race", "Do you prefer to date within your own ethnicity? No preference. What personality traits matter most? Kind.", "Dating people of the same race", "No preference"),
+            ("partner traits", "What personality traits matter most? Kind, honest, and independent. What would you want to do together? Cook.", "Preferred personality traits in partner", "Kind, honest, and independent."),
+            ("shared activities", "What would you want to do together? Cook, travel, get outdoors. Which relationship backgrounds are acceptable? Single.", "Activities I want to share with my partner", "Cook, travel, get outdoors."),
+            ("relationship background", "Which relationship backgrounds are acceptable? Single, divorced, or widowed, all fine. Would you accept a partner who has children? Yes.", "Preferred relationship status", "Single, divorced, or widowed, all fine"),
+            ("partner children", "Would you accept a partner who has children? Yes, preferably older than 10. Would you accept a partner with pets? Dogs, yes.", "Accept partner with children?", "Yes, preferably older than 10"),
+            ("partner pets", "Would you accept a partner with pets? Dogs, yes. Fish, yes. Any preference on her faith? Catholic would be easy.", "Accept partner with pets?", "Dogs, yes. Fish, yes."),
+            ("partner faith", "Any preference on her faith? Catholic would be easy, but it's not a requirement. Any occupations, you'd rule out? None.", "Faith/religion/denomination preferences", "Catholic would be easy, but it's not a requirement."),
+            ("occupation exclusions", "Any occupations, you'd rule out? None. I would just prefer someone with fairly steady hours. Some of our members have HSV. Would you be open to a partner who does? Maybe.", "Following occupations are acceptable", "None. I would just prefer someone with fairly steady hours."),
+            ("relationship goal", "And finally, what are you actually looking for here? A long-term partnership. I'm not looking to date around.", "What type of relationship are you looking for?", "A long-term partnership. I'm not looking to date around."),
+            ("home phone", "Do you have a home landline? I do 204-555-0172, but nobody uses it except my mother. And a mobile? 204-555-0488.", "Res. Phone", "(204) 555-0172"),
+            ("dress", "And your dress size for our records? Twelve. How would you describe your build? Curvy.", "Dress size", 12),
+            ("other hobby", "Anything not on our standard list? Beekeeping. I have two hives at the back of the garden. Do you follow live sports? Not really.", "Other activities/hobbies", "Beekeeping. I have two hives at the back of the garden."),
+            ("grandchildren", "Any grandchildren? Two. A boy of four and a girl who is nearly two. Do you want more children of your own? Absolutely not.", "Number of grandchildren and ages", "Two: boy age 4; girl nearly 2"),
+            ("school grade", "Now, education. Which grade did you finish in secondary school? The Croatian equivalent of grade 12. And how many years of study after that? Five.", "High school grade", "The Croatian equivalent of grade 12"),
+            ("post secondary", "And how many years of study after that? Five. It was a combined program. What did you come out with? A master of fine arts.", "Post secondary years", "Five. It was a combined program."),
+            ("degree major minor", "What did you come out with? A master of fine arts. Ceramics major, art history minor. And your work now? I teach ceramics.", "Minor", "Art history"),
+            ("artist occupation", "And your work now? I teach ceramics at the community college and I sell my own pieces. May I ask your income range? It stays private to us. Between 50 and 65,000.", "Occupation/job type", "Ceramics instructor and artist"),
+            ("physical preference", "Any physical traits you're drawn to? Good posture. Kind eyes. What personality traits matter most? Curious.", "Preferred physical traits in partner", "Good posture. Kind eyes."),
+            ("activity comment", "Which activities would you want him to enjoy? Cooking, concerts. Anything to add on activities? He doesn't need to make pottery. Fair, which relationship backgrounds are acceptable? Divorced.", "Preferred activities - Comments", "He doesn't need to make pottery."),
+            ("hsv yes", "Would you be open to a partner who has HSV? Yes, at my age, people come with histories. How far would you travel to meet someone? 80 kilometers.", "Are you accepting of a partner with HSV?", "Yes"),
+        )
+        for name, excerpt, header, expected in cases:
+            with self.subTest(name=name, header=header):
+                self.assertEqual(
+                    map_answers((TranscriptSegment(0, 10, excerpt),)).get(header),
+                    expected,
+                )
+
+    def test_hsv_explicit_no_takes_precedence_over_later_yes_words(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    4,
+                    "Would you be open to a partner who has HSV? "
+                    "No. I said yes to testing, but no to this.",
+                ),
+            )
+        )
+        self.assertEqual(answers["Are you accepting of a partner with HSV?"], "No")
+        self.assertNotIn("MAY be accepting of partner with HSV", answers)
+
+    def test_hsv_explicit_yes_and_maybe_remain_distinct(self):
+        yes = map_answers(
+            (TranscriptSegment(0, 2, "Would you be open to a partner who has HSV? Yes."),)
+        )
+        maybe = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    3,
+                    "Some of our members have HSV. Would you be open to a partner who does? Maybe.",
+                ),
+            )
+        )
+        self.assertEqual(yes["Are you accepting of a partner with HSV?"], "Yes")
+        self.assertNotIn("MAY be accepting of partner with HSV", yes)
+        self.assertEqual(maybe["MAY be accepting of partner with HSV"], "Maybe")
+        self.assertNotIn("Are you accepting of a partner with HSV?", maybe)
+
+    def test_pet_ownership_requires_explicit_current_ownership(self):
+        used_to = map_answers(
+            (TranscriptSegment(0, 2, "Do you have pets? I used to, but I do not anymore."),)
+        )
+        refused = map_answers(
+            (TranscriptSegment(0, 2, "Do you have pets? I'd rather not answer."),)
+        )
+        current = map_answers(
+            (TranscriptSegment(0, 2, "Do you have pets? A rescue dog, Bruno."),)
+        )
+        self.assertEqual(used_to["Do you have pets?"], "No")
+        self.assertNotIn("Do you have pets?", refused)
+        self.assertEqual(current["Do you have pets?"], "Yes")
+        self.assertEqual(current["Type of pet"], "Dog")
+
+    def test_candidate_acknowledgement_words_are_preserved(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    4,
+                    "Most attractive personality traits? "
+                    "I want to feel understood. I noted every detail.",
+                ),
+            )
+        )
+        self.assertEqual(
+            answers["Most attractive personality traits?"],
+            "I want to feel understood. I noted every detail.",
+        )
+
+    def test_whole_trailing_interviewer_acknowledgement_is_removed(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    4,
+                    "Most attractive personality traits? Patient and loyal. Understood.",
+                ),
+            )
+        )
+        self.assertEqual(answers["Most attractive personality traits?"], "Patient and loyal.")
+
+    def test_bare_prompt_aliases_do_not_match_longer_candidate_statements(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    6,
+                    "Most attractive personality traits? "
+                    "Do you read my expression as guarded? And your age group matters. "
+                    "Which gender roles work is a separate issue. And your work ethic matters.",
+                ),
+            )
+        )
+        self.assertEqual(
+            answers["Most attractive personality traits?"],
+            "Do you read my expression as guarded? And your age group matters. "
+            "Which gender roles work is a separate issue. And your work ethic matters.",
+        )
+        self.assertNotIn("Preferred reading material", answers)
+        self.assertNotIn("Age", answers)
+        self.assertNotIn("Preferred gender in partner", answers)
+        self.assertNotIn("Occupation/job type", answers)
+
     def test_keeps_supplied_interview_transitions_out_of_answers(self):
         answers = map_answers(
             (
