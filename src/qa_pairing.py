@@ -100,6 +100,14 @@ _COMMENT_FIELDS = {
     "Do you have any pet allergies?": "Pet allergies - Additional information",
     "Following occupations are acceptable": "Following occupation are acceptable - Comments",
 }
+_SCALAR_HEADERS = {
+    "Location Street Address",
+    "Location Postal/Zip code",
+    "Location City",
+    "Distance willing to travel",
+    "Preferred age in partner",
+    "Highest education level completed",
+}
 
 PROMPT_RULES = tuple(QuestionRule(key, tuple(_prompt(alias) for alias in aliases)) for key, aliases in _PROMPTS) + (
     QuestionRule(_FOLLOW_UP_KEY, tuple(_prompt(alias) for alias in _FOLLOW_UP_PATTERNS)),
@@ -181,11 +189,11 @@ def split_location(value: str) -> dict[str, str]:
 
 
 def normalize_phone(value: str) -> str | None:
-    """Return a formatted phone only when at least ten digits are present."""
+    """Format only an unambiguous ten-digit North American phone number."""
     digits = "".join(re.findall(r"\d", value))
-    if len(digits) < 10:
+    has_extension = bool(re.search(r"\b(?:ext(?:ension)?|x)\.?\s*\d+\b", value, re.I))
+    if len(digits) != 10 or has_extension:
         return None
-    digits = digits[-10:]
     return f"({digits[:3]}) {digits[3:6]}-{digits[6:]}"
 
 
@@ -233,11 +241,28 @@ def _preferred_age_description(value: str) -> str | None:
     return _trim_scalar(match.group(1)) if match else None
 
 
+def _has_hsv_context_for_follow_up(segments: tuple[TranscriptSegment, ...]) -> bool:
+    """Return whether an HSV follow-up directly follows an HSV-specific prompt."""
+    occurrences = find_question_occurrences(segments, PROMPT_RULES)
+    hsv_prompts = {
+        "Does partner have to be accepting of HSV?",
+        "Are you accepting of a partner with HSV?",
+        "MAY be accepting of partner with HSV",
+    }
+    return any(
+        occurrence.key == "__hsv_acceptance__"
+        and index > 0
+        and occurrences[index - 1].key in hsv_prompts
+        for index, occurrence in enumerate(occurrences)
+    )
+
+
 def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]:
     """Return conservative values keyed by validated workbook headers."""
     raw_answers = pair_raw_answers(segments)
     mapped: dict[str, str | int] = {}
     phone_fields = {"Res. Phone", "Cell phone", "Bus. phone (do NOT call)"}
+    hsv_follow_up_has_context = _has_hsv_context_for_follow_up(segments)
 
     for key, value in raw_answers.items():
         if key == "__full_name__":
@@ -250,8 +275,14 @@ def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]
             phone = normalize_phone(value)
             if phone:
                 mapped[key] = phone
+            else:
+                mapped[key] = value
         elif key == "Age":
-            match = re.fullmatch(r"\s*(\d{1,3})\s*[.]?\s*", value)
+            match = re.fullmatch(
+                r"\s*(?:i['’]m\s+)?(\d{1,3})(?:\s+years?\s+old)?\s*[.]?\s*",
+                value,
+                re.I,
+            )
             if match:
                 mapped[key] = int(match.group(1))
         elif key == "Distance willing to travel":
@@ -264,11 +295,13 @@ def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]
             description = _preferred_age_description(value)
             if description:
                 mapped["Preferred age in partner (- years younger to + years older)"] = description
-        elif key in {"Are you accepting of a partner with HSV?", "MAY be accepting of partner with HSV", "__hsv_acceptance__"}:
+        elif key in {"Are you accepting of a partner with HSV?", "MAY be accepting of partner with HSV"}:
+            mapped.update(_hsv_answer(value))
+        elif key == "__hsv_acceptance__" and hsv_follow_up_has_context:
             mapped.update(_hsv_answer(value))
         elif key == "Highest education level completed":
             mapped[key] = _trim_scalar(value)
             mapped.update(_education_parts(value))
         elif not key.startswith("__"):
-            mapped[key] = _trim_scalar(value)
+            mapped[key] = _trim_scalar(value) if key in _SCALAR_HEADERS else value
     return mapped
