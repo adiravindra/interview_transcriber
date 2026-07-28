@@ -32,6 +32,21 @@ class MapAnswersTests(unittest.TestCase):
                 )
                 self.assertNotIn(other, mapped)
 
+    def test_hsv_leading_explicit_intent_precedes_later_uncertainty(self):
+        cases = (
+            ("No, but I would ask a doctor and maybe revisit it.", "No"),
+            ("I cannot accept that, even if a doctor says maybe.", "No"),
+            ("Yes, though I might ask a doctor later.", "Yes"),
+            ("I am open to it, but maybe I need advice.", "Yes"),
+        )
+        for answer, expected in cases:
+            with self.subTest(answer=answer):
+                mapped = map_answers((TranscriptSegment(0, 2, f"Would you be open to a partner who has HSV? {answer}"),))
+                self.assertEqual(mapped.get("Are you accepting of a partner with HSV?"), expected)
+                self.assertNotIn("MAY be accepting of partner with HSV", mapped)
+        uncertain = map_answers((TranscriptSegment(0, 2, "Would you be open to a partner who has HSV? Maybe; I need a doctor first."),))
+        self.assertEqual(uncertain.get("MAY be accepting of partner with HSV"), "Maybe - wants medical advice first")
+
     def test_pet_explicit_negatives_precede_i_do_affirmative(self):
         negatives = (
             "I do not have any pets.",
@@ -66,6 +81,9 @@ class MapAnswersTests(unittest.TestCase):
             "How old are you? Twenty-seven and feeling younger every day.",
             "And your dress size for our records? Around twelve, depending on the brand.",
             "How old are you? One hundred and one.",
+            "How old are you? 42.5.",
+            "And your dress size for our records? 12.5.",
+            "How old are you? 42. I feel younger.",
         )
         for excerpt in negatives:
             with self.subTest(excerpt=excerpt):
@@ -82,7 +100,8 @@ class MapAnswersTests(unittest.TestCase):
             ("living arrangement", "Do you live alone or with others? Alone. My daughter stays with me every second weekend. Do you own or rent? I own.", "Live in", "Alone. My daughter stays with me every second weekend."),
             ("accommodation", "Do you own or rent? I own small townhouse near Fish Creek Park. How far would you travel to meet someone? About 50 kilometers.", "Accommodation - You:", "I own small townhouse near Fish Creek Park"),
             ("distance", "How far would you travel to meet someone? About 50 kilometers. So Calgary and just outside it. Would you relocate for the right person? Maybe.", "Number of km?", 50),
-            ("relocation", "Would you relocate for the right person? Maybe, Edmonton or Vancouver. Gender. Male.", "Would you relocate?", "Maybe, Edmonton or Vancouver"),
+            ("distance raw direct", "How far would you travel to meet someone? About 50 kilometers. So Calgary and just outside it. Would you relocate for the right person? Maybe, Edmonton or Vancouver.", "Distance willing to travel", "About 50 kilometers. So Calgary and just outside it."),
+            ("relocation", "Would you relocate for the right person? Maybe, Edmonton or Vancouver. Nothing further than that because of my daughter. That's a fair boundary. Now some details for your profile. Gender. Male.", "Would you relocate?", "Maybe, Edmonton or Vancouver. Nothing further than that because of my daughter."),
             ("cultural background", "How would you describe your ethnic and cultural background? South Asian. My parents came from Goa in India. How tall are you? Five foot nine.", "Cultural/ethnic background", "South Asian. My parents came from Goa in India."),
             ("weight", "Roughly, what do you weigh? 78 kilos. How would you describe your build? Average.", "Weight", "78 kilos"),
             ("build", "How would you describe your build? Average, I'd like to say athletic, but I'd be lying. Hair color. Black.", "Body type/build", "Average, I'd like to say athletic, but I'd be lying"),
@@ -104,8 +123,11 @@ class MapAnswersTests(unittest.TestCase):
             ("child details direct", "Do you have children? Two. Meyer is 14 in grade 9. Ariane is 19 at the University of Calgary. What's the custody arrangement? Shared, Meyer is with me alternate weekends.", "Names, ages and employment/education status of children", "Meyer is 14 in grade 9. Ariane is 19 at the University of Calgary."),
             ("custody", "What's the custody arrangement? Shared, Meyer is with me alternate weekends and half the holidays. Do you want more children? No.", "Custody arrangements", "Shared, Meyer is with me alternate weekends and half the holidays."),
             ("pets", "Any pets? A rescue dog, Bruno. Any pet allergies? Cats, mildly.", "Type of pet", "Dog"),
+            ("other pet type direct", "Do you have pets? I do. Not a usual one. Go on. A tortoise. His name is Tito and he is 40 years old. I'll put that under other and specify any animal allergies. None at all.", "Type of pet", "Other"),
+            ("other pet detail direct", "Do you have pets? I do. Not a usual one. Go on. A tortoise. His name is Tito and he is 40 years old. I'll put that under other and specify any animal allergies. None at all.", "If ''Other'', please specify", "Tortoise"),
             ("allergies", "Any pet allergies? Cats, mildly. I can be around them. What's your highest completed education? Bachelor of Science.", "Do you have any pet allergies?", "Cats, mildly. I can be around them."),
             ("education", "What's your highest completed education? Bachelor of Science. Computer science major, mathematics minor. And your work? I'm a software engineer.", "Degree", "Bachelor of Science"),
+            ("computer science major direct", "What's your highest completed education? Bachelor of Science. Computer science major, mathematics minor. And your work? I'm a software engineer.", "Major", "Computer science"),
             ("education sequence direct", "What's your highest completed education? Bachelor of Science. Computer science major, mathematics minor. And your work? I'm a software engineer. I build web systems for banks. I work at Nova Systems. May I ask about income range? This stays private. Between 80 and 100,000.", "Highest education level completed", "Bachelor of Science. Computer science major, mathematics minor."),
             ("occupation", "And your work? I'm a software engineer. I build web systems for banks. May I ask about income range? This stays private. Between 80 and 100,000.", "Occupation/job type", "Software engineer"),
             ("nova occupation sequence direct", "And your work? I'm a software engineer. I build web systems for banks. I work at Nova Systems. May I ask about income range? This stays private. Between 80 and 100,000.", "Occupation/job type", "Software engineer"),
@@ -134,6 +156,7 @@ class MapAnswersTests(unittest.TestCase):
             ("school grade", "Now, education. Which grade did you finish in secondary school? The Croatian equivalent of grade 12. And how many years of study after that? Five.", "High school grade", "The Croatian equivalent of grade 12"),
             ("post secondary", "And how many years of study after that? Five. It was a combined program. What did you come out with? A master of fine arts.", "Post secondary years", "Five. It was a combined program."),
             ("degree major minor", "What did you come out with? A master of fine arts. Ceramics major, art history minor. And your work now? I teach ceramics.", "Minor", "Art history"),
+            ("ceramics major direct", "What did you come out with? A master of fine arts. Ceramics major, art history minor. And your work now? I teach ceramics.", "Major", "Ceramics"),
             ("denomination direct", "Any denomination. Note to add. Roman Catholic. I go at Christmas and Easter and I light candles when I worry. That's honest and it's how most people actually are. Any criminal record? None.", "Denomination", "Roman Catholic. I go at Christmas and Easter and I light candles when I worry."),
             ("artist occupation", "And your work now? I teach ceramics at the community college and I sell my own pieces. May I ask your income range? It stays private to us. Between 50 and 65,000.", "Occupation/job type", "Ceramics instructor and artist"),
             ("physical preference", "Any physical traits you're drawn to? Good posture. Kind eyes. What personality traits matter most? Curious.", "Preferred physical traits in partner", "Good posture. Kind eyes."),

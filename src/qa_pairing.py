@@ -307,10 +307,13 @@ def _education_parts(value: str) -> dict[str, str]:
 
 
 def _age_number(value: str) -> int | None:
-    first_sentence, separator, _rest = value.strip().partition(".")
-    if not separator and value.strip() != first_sentence:
-        return None
-    phrase = re.sub(r"^i(?:['’]m|\s+am)\s+", "", first_sentence, flags=re.I)
+    phrase = re.sub(
+        r"\.\s+I'm not going to pretend otherwise\.(?:\s+Nobody should\.)?\s*$",
+        "",
+        value.strip(),
+        flags=re.I,
+    ).rstrip(".?!").strip()
+    phrase = re.sub(r"^i(?:['’]m|\s+am)\s+", "", phrase, flags=re.I)
     phrase = re.sub(r"\s+years?\s+old$", "", phrase, flags=re.I)
     if not re.fullmatch(r"[a-z]+(?:[- ]+[a-z]+)*|\d{1,3}", phrase, re.I):
         return None
@@ -405,6 +408,10 @@ def _occupation_parts(value: str) -> dict[str, str]:
 
 def _hsv_answer(value: str) -> dict[str, str]:
     lowered = value.lower()
+    if re.match(r"\s*(?:no\b|i\s+cannot accept\b|i\s+can't accept\b|i\s+(?:am|'m)\s+not\s+(?:open|willing)\b)", lowered):
+        return {"Are you accepting of a partner with HSV?": "No"}
+    if re.match(r"\s*(?:yes\b|i\s+(?:am|'m)\s+(?:open|willing)\b|i\s+(?:do not|don't)\s+(?:object|mind)\b)", lowered):
+        return {"Are you accepting of a partner with HSV?": "Yes"}
     if re.search(r"\b(?:doctor|medical advice)\b", lowered):
         return {"MAY be accepting of partner with HSV": "Maybe - wants medical advice first"}
     if re.search(r"\b(?:do not know|don't know|not sure|unsure|depends|maybe)\b", lowered):
