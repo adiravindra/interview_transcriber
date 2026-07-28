@@ -279,6 +279,28 @@ class GroqInterviewExtractorTests(unittest.TestCase):
         self.assertIn("Unknown workbook field", retry_messages[2]["content"])
         self.assertIn("exact allowed field names", retry_messages[2]["content"])
 
+    def test_segment_validation_retry_lists_the_only_allowed_chunk_ids(self):
+        client = FakeClient(
+            (
+                observation_payload(segment_ids=[999]),
+                observation_payload(),
+            )
+        )
+        extractor = GroqInterviewExtractor(
+            PROFILE_HEADERS,
+            api_key="test-key",
+            max_retries=2,
+            client=client,
+            sleeper=lambda _seconds: None,
+        )
+
+        observations = extractor.extract_chunk(self.chunk)
+
+        self.assertEqual(observations[0].segment_ids, (2,))
+        correction = client.chat.completions.calls[1]["messages"][2]["content"]
+        self.assertIn("Invalid segment_ids for field: Age", correction)
+        self.assertIn("only allowed segment IDs are: 1, 2", correction)
+
 
 if __name__ == "__main__":
     unittest.main()

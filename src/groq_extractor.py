@@ -254,6 +254,9 @@ class GroqInterviewExtractor:
             "confidence",
         }
         allowed_segment_ids = set(chunk.segment_ids)
+        allowed_segment_ids_text = ", ".join(
+            str(segment_id) for segment_id in sorted(allowed_segment_ids)
+        )
         observations: list[ExtractionObservation] = []
         for item in raw_items:
             if not isinstance(item, dict) or set(item) != expected_keys:
@@ -285,10 +288,16 @@ class GroqInterviewExtractor:
                 "question_segment_ids",
             )
             if not set(question_segment_ids).issubset(allowed_segment_ids):
-                raise ValueError(f"Invalid question_segment_ids for field: {field}")
+                raise ValueError(
+                    f"Invalid question_segment_ids for field: {field}; "
+                    f"the only allowed segment IDs are: {allowed_segment_ids_text}"
+                )
             segment_ids = _parse_id_list(item["segment_ids"], "segment_ids")
             if not set(segment_ids).issubset(allowed_segment_ids):
-                raise ValueError(f"Invalid segment_ids for field: {field}")
+                raise ValueError(
+                    f"Invalid segment_ids for field: {field}; "
+                    f"the only allowed segment IDs are: {allowed_segment_ids_text}"
+                )
             confidence = item["confidence"]
             if confidence not in CONFIDENCE_VALUES:
                 raise ValueError(f"Invalid confidence for field: {field}")
