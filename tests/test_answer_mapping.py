@@ -91,7 +91,7 @@ class MapAnswersTests(unittest.TestCase):
         self.assertEqual(answers["Preferred age in partner"], "35 to 45, up to five years younger or five years older")
         self.assertEqual(
             answers["Preferred age in partner (- years younger to + years older)"],
-            "five years younger or five years older",
+            "up to five years younger or five years older",
         )
 
     def test_expands_education_only_when_degree_major_and_minor_are_spoken(self):
