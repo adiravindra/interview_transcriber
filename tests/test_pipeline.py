@@ -138,6 +138,28 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(transcript.read_text(encoding="utf-8"), "original")
             self.assertEqual(list(transcript_dir.glob("*.tmp")), [])
 
+    def test_rejects_an_exporter_id_mismatch_without_reporting_success(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "interview.mp3"
+            source.touch()
+
+            with (
+                patch("pipeline.resolve_interview_id", return_value=7),
+                patch("pipeline.upsert_interview", return_value=8),
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "Resolved interview ID 7 did not match upserted ID 8",
+                ):
+                    run_pipeline(
+                        source,
+                        root / "profiles.xlsx",
+                        TEMPLATE,
+                        root / "transcripts",
+                        lambda _path: (TranscriptSegment(0, 1, "No questions asked."),),
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
