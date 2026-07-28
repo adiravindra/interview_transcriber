@@ -408,7 +408,12 @@ def _occupation_parts(value: str) -> dict[str, str]:
 
 def _hsv_answer(value: str) -> dict[str, str]:
     lowered = value.lower()
-    if re.match(r"\s*(?:no\b|i\s+cannot accept\b|i\s+can't accept\b|i\s+(?:am|'m)\s+not\s+(?:open|willing)\b)", lowered):
+    if re.match(
+        r"\s*(?:no\b|i\s+cannot accept\b|i\s+can't accept\b|"
+        r"i(?:\s+am|['’]m)\s+not\s+(?:open|willing)\b|"
+        r"i\s+(?:would\s+not|wouldn['’]t)\s+be\s+(?:open|willing)\b)",
+        lowered,
+    ):
         return {"Are you accepting of a partner with HSV?": "No"}
     if re.match(r"\s*(?:yes\b|i\s+(?:am|'m)\s+(?:open|willing)\b|i\s+(?:do not|don't)\s+(?:object|mind)\b)", lowered):
         return {"Are you accepting of a partner with HSV?": "Yes"}

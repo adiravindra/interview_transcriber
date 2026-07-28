@@ -47,6 +47,28 @@ class MapAnswersTests(unittest.TestCase):
         uncertain = map_answers((TranscriptSegment(0, 2, "Would you be open to a partner who has HSV? Maybe; I need a doctor first."),))
         self.assertEqual(uncertain.get("MAY be accepting of partner with HSV"), "Maybe - wants medical advice first")
 
+    def test_hsv_leading_open_and_willing_rejections_precede_later_uncertainty(self):
+        answers = (
+            "I am not open to that, even if maybe later.",
+            "I'm not open to that, though I might ask a doctor later.",
+            "I would not be open to that, even if a doctor says maybe.",
+            "I wouldn't be open to that, though maybe I could revisit it later.",
+            "I am not willing to consider it, even with medical advice.",
+            "I'm not willing to consider it, though maybe later.",
+            "I would not be willing to consider it, even if a doctor suggested it.",
+            "I wouldn't be willing to consider it, though maybe I could revisit it.",
+        )
+        for answer in answers:
+            with self.subTest(answer=answer):
+                mapped = map_answers(
+                    (TranscriptSegment(0, 2, f"Would you be open to a partner who has HSV? {answer}"),)
+                )
+                self.assertEqual(
+                    mapped.get("Are you accepting of a partner with HSV?"),
+                    "No",
+                )
+                self.assertNotIn("MAY be accepting of partner with HSV", mapped)
+
     def test_pet_explicit_negatives_precede_i_do_affirmative(self):
         negatives = (
             "I do not have any pets.",
