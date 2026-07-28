@@ -79,6 +79,21 @@ class MapAnswersTests(unittest.TestCase):
             "Maybe - wants medical advice first",
         )
 
+    def test_does_not_apply_earlier_hsv_context_to_a_later_standalone_follow_up(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    9,
+                    "Does partner have to be accepting of HSV? "
+                    "Would you be open to a partner who does? Maybe. "
+                    "Would you be open to a partner who does? Maybe.",
+                ),
+            )
+        )
+
+        self.assertNotIn("MAY be accepting of partner with HSV", answers)
+
     def test_preserves_terminal_punctuation_in_narrative_answers(self):
         answers = map_answers(
             (TranscriptSegment(0, 4, "Most attractive personality traits? Someone who listens."),)
@@ -92,7 +107,7 @@ class MapAnswersTests(unittest.TestCase):
                 TranscriptSegment(
                     0,
                     6,
-                    "Do you have a work number? I do, but please don't call it.",
+                    "Work number? I do, but please don't call it.",
                 ),
             )
         )
@@ -120,6 +135,30 @@ class MapAnswersTests(unittest.TestCase):
         )
 
         self.assertEqual(answers["Age"], 35)
+
+    def test_accepts_i_am_as_an_explicit_spoken_age_phrase(self):
+        answers = map_answers(
+            (TranscriptSegment(0, 4, "How old are you? I am 35 years old."),)
+        )
+
+        self.assertEqual(answers["Age"], 35)
+
+    def test_trims_terminal_punctuation_for_explicit_scalar_headers(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    6,
+                    "What is your gender? Woman. What is your ethnicity? Metis. "
+                    "What is your height? 5 foot 8. What is your weight? 150 pounds.",
+                ),
+            )
+        )
+
+        self.assertEqual(answers["Gender"], "Woman")
+        self.assertEqual(answers["Ethnicity"], "Metis")
+        self.assertEqual(answers["Height"], "5 foot 8")
+        self.assertEqual(answers["Weight"], "150 pounds")
 
     def test_keeps_preferred_age_range_and_explicit_younger_older_description(self):
         answers = map_answers(

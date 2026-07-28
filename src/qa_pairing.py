@@ -104,6 +104,10 @@ _SCALAR_HEADERS = {
     "Location Street Address",
     "Location Postal/Zip code",
     "Location City",
+    "Gender",
+    "Ethnicity",
+    "Height",
+    "Weight",
     "Distance willing to travel",
     "Preferred age in partner",
     "Highest education level completed",
@@ -242,19 +246,18 @@ def _preferred_age_description(value: str) -> str | None:
 
 
 def _has_hsv_context_for_follow_up(segments: tuple[TranscriptSegment, ...]) -> bool:
-    """Return whether an HSV follow-up directly follows an HSV-specific prompt."""
+    """Return whether the last HSV follow-up has directly preceding HSV context."""
     occurrences = find_question_occurrences(segments, PROMPT_RULES)
     hsv_prompts = {
         "Does partner have to be accepting of HSV?",
         "Are you accepting of a partner with HSV?",
         "MAY be accepting of partner with HSV",
     }
-    return any(
-        occurrence.key == "__hsv_acceptance__"
-        and index > 0
-        and occurrences[index - 1].key in hsv_prompts
-        for index, occurrence in enumerate(occurrences)
-    )
+    eligible = False
+    for index, occurrence in enumerate(occurrences):
+        if occurrence.key == "__hsv_acceptance__":
+            eligible = index > 0 and occurrences[index - 1].key in hsv_prompts
+    return eligible
 
 
 def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]:
@@ -275,11 +278,11 @@ def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]
             phone = normalize_phone(value)
             if phone:
                 mapped[key] = phone
-            else:
+            elif len(re.findall(r"\d", value)) >= 10:
                 mapped[key] = value
         elif key == "Age":
             match = re.fullmatch(
-                r"\s*(?:i['’]m\s+)?(\d{1,3})(?:\s+years?\s+old)?\s*[.]?\s*",
+                r"\s*(?:i(?:['’]m|\s+am)\s+)?(\d{1,3})(?:\s+years?\s+old)?\s*[.]?\s*",
                 value,
                 re.I,
             )
