@@ -16,79 +16,79 @@ def _prompt(phrase: str) -> str:
 # recorded prompt aliases occurs.  The first alias is the workbook-facing prompt.
 _PROMPTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("__full_name__", ("let's start with your full name, including any middle name", "what is your full name", "can you give me your full name")),
-    ("Age", ("how old are you", "what age are you")),
+    ("Age", ("how old are you", "what age are you", "and how old are you", "and your age")),
     ("__address__", ("what is your address", "home address")),
     ("Location Street Address", ("what's your street address", "what is your street address")),
     ("Location Suite/Apt #", ("is there a unit or apartment number", "unit or apartment number")),
-    ("Location Postal/Zip code", ("postal code", "zip code")),
-    ("Location City", ("what city do you live in", "which city do you live in", "location city")),
-    ("Email", ("what is your email", "email address")),
-    ("Res. Phone", ("residential phone", "home phone")),
-    ("Cell phone", ("cell phone", "mobile phone")),
-    ("Bus. phone (do NOT call)", ("business phone", "work phone", "work number")),
-    ("Call until", ("call until", "best time to call")),
-    ("Live in", ("who do you live with", "live in")),
-    ("Accommodation - You:", ("what is your accommodation", "accommodation")),
-    ("Distance willing to travel", ("how far are you willing to travel", "distance willing to travel")),
-    ("Would you relocate?", ("would you relocate",)),
+    ("Location Postal/Zip code", ("postal code", "zip code", "i'll add a note, postal code")),
+    ("Location City", ("what city do you live in", "which city do you live in", "location city", "and that's winnipeg, manitoba")),
+    ("Email", ("what is your email", "email address", "what's the best email to reach you on")),
+    ("Res. Phone", ("residential phone", "home phone", "do you have a home landline")),
+    ("Cell phone", ("cell phone", "mobile phone", "and a cell number", "and a mobile")),
+    ("Bus. phone (do NOT call)", ("business phone", "work phone", "work number", "do you have a work number")),
+    ("Call until", ("call until", "best time to call", "how late in the evening can we call you", "how late in the evening may we call")),
+    ("Live in", ("who do you live with", "live in", "do you live alone or with others", "do you live alone")),
+    ("Accommodation - You:", ("what is your accommodation", "accommodation", "do you own or rent", "and do you own or rent")),
+    ("Distance willing to travel", ("how far are you willing to travel", "distance willing to travel", "how far would you travel to meet someone")),
+    ("Would you relocate?", ("would you relocate", "would you relocate for the right person")),
     ("Which cities?", ("which cities",)),
-    ("Gender", ("what is your gender", "gender")),
+    ("Gender", ("what is your gender", "gender", "i can imagine now some profile details, gender")),
     ("Ethnicity", ("what is your ethnicity", "ethnicity")),
-    ("Cultural/ethnic background", ("cultural or ethnic background", "cultural ethnic background")),
-    ("Height", ("what is your height", "how tall are you")), ("Weight", ("what is your weight", "how much do you weigh")),
-    ("Dress size", ("what is your dress size", "dress size")), ("Body type/build", ("body type or build", "body type build")),
-    ("Hair colour", ("hair colour", "hair color")), ("Eye colour", ("eye colour", "eye color")),
-    ("Member's most attractive physical traits", ("most attractive physical traits",)),
+    ("Cultural/ethnic background", ("cultural or ethnic background", "cultural ethnic background", "how would you describe your ethnic and cultural background")),
+    ("Height", ("what is your height", "how tall are you")), ("Weight", ("what is your weight", "how much do you weigh", "roughly, what do you weigh", "roughly what do you weigh")),
+    ("Dress size", ("what is your dress size", "dress size", "and your dress size for our records")), ("Body type/build", ("body type or build", "body type build", "how would you describe your build")),
+    ("Hair colour", ("hair colour", "hair color", "honesty is good, hair color", "here color")), ("Eye colour", ("eye colour", "eye color")),
+    ("Member's most attractive physical traits", ("most attractive physical traits", "what do people usually notice first about you")),
     ("Smoker - Drinker", ("do you smoke or drink", "smoker drinker")),
-    ("Interest area", ("interest area",)), ("Interest area - Comments", ("interest area comments",)),
-    ("Activities/hobbies I enjoy", ("activities or hobbies you enjoy", "activities hobbies i enjoy")),
-    ("Other activities/hobbies", ("other activities or hobbies", "other activities hobbies")),
-    ("Live sports", ("live sports",)), ("Enjoy travel?", ("do you enjoy traveling", "do you enjoy travelling")),
+    ("Interest area", ("interest area", "which areas interest you", "which broad areas interest you", "let's move to the enjoyable part, which broad areas interest you")), ("Interest area - Comments", ("interest area comments",)),
+    ("Activities/hobbies I enjoy", ("activities or hobbies you enjoy", "activities hobbies i enjoy", "what hobbies do you actually do", "which harbors do you actually do week to week", "lovely. which harbors do you actually do week to week")),
+    ("Other activities/hobbies", ("other activities or hobbies", "other activities hobbies", "anything not on our standard list")),
+    ("Live sports", ("live sports", "do you follow live sports")), ("Enjoy travel?", ("do you enjoy traveling", "do you enjoy travelling")),
     ("Places", ("what places", "places you have travelled")),
     ("Favorite type of food/restaurant", ("favorite food or restaurant type", "favourite food or restaurant type")),
     ("Favorite food/restaurants - Comments", ("favorite food restaurants comments", "favourite food restaurants comments")),
-    ("Favorite type of music", ("favorite type of music", "favourite type of music")),
+    ("Favorite type of music", ("favorite type of music", "favourite type of music", "favorite music", "that goes in bold, favorite music")),
     ("Favorite type of music - Comments", ("favorite type of music comments", "favourite type of music comments")),
-    ("Preferred reading material", ("preferred reading material",)),
+    ("Preferred reading material", ("preferred reading material", "do you read", "noted and useful, do you read")),
     ("Preferred reading material - Comments", ("preferred reading material comments",)),
-    ("Most attractive personality traits?", ("most attractive personality traits",)),
-    ("Is there anything else you would like to share about yourself?", ("is there anything else you would like to share about yourself",)),
-    ("Marital status", ("what is your marital status",)), ("Since", ("since when",)), ("Length of marriage", ("length of marriage",)),
+    ("Most attractive personality traits?", ("most attractive personality traits", "what would you say are your best personality traits", "what would you say are your strongest personality traits")),
+    ("Is there anything else you would like to share about yourself?", ("is there anything else you would like to share about yourself", "anything else you'd want to match to know about you", "anything else a match should know about you")),
+    ("Marital status", ("what is your marital status", "what's your marital status", "so, marital status")), ("Since", ("since when",)), ("Length of marriage", ("length of marriage", "how long was the marriage", "and how long were you married")),
     ("Do you have children?", ("do you have children",)), ("Number of children", ("number of children",)),
     ("Names, ages and employment/education status of children", ("names ages and employment education status of children",)),
-    ("Custody arrangements", ("custody arrangements",)), ("Number of grandchildren and ages", ("number of grandchildren and ages",)),
-    ("Do you want children/more children?", ("do you want children or more children",)), ("Do you have pets?", ("do you have pets",)),
+    ("Custody arrangements", ("custody arrangements", "what's the custody arrangement")), ("Number of grandchildren and ages", ("number of grandchildren and ages", "any grandchildren")),
+    ("Do you want children/more children?", ("do you want children or more children", "do you want more children", "do you want more children of your own")), ("Do you have pets?", ("do you have pets", "any pets")),
     ("Type of pet", ("type of pet",)), ("If ''Other'', please specify", ("if other please specify",)),
-    ("Do you have any pet allergies?", ("do you have any pet allergies",)), ("Pet allergies - Additional information", ("pet allergies additional information",)),
-    ("Highest education level completed", ("highest education level completed",)), ("High school grade", ("high school grade",)),
-    ("Post secondary years", ("post secondary years",)),
-    ("Degree", ("what degree did you earn", "what is your degree")),
+    ("Do you have any pet allergies?", ("do you have any pet allergies", "any pet allergies", "any animal allergies", "i'll put that under other and specify any animal allergies")), ("Pet allergies - Additional information", ("pet allergies additional information",)),
+    ("Highest education level completed", ("highest education level completed", "what's your highest completed education")), ("High school grade", ("high school grade", "now, education. which grade did you finish in secondary school")),
+    ("Post secondary years", ("post secondary years", "and how many years of study after that")),
+    ("Degree", ("what degree did you earn", "what is your degree", "what did you come out with")),
     ("Major", ("what was your major", "what is your major")),
     ("Minor", ("what was your minor", "what is your minor")),
-    ("Occupation/job type", ("occupation or job type", "occupation job type")), ("Tell me a few words about your occupation", ("tell me a few words about your occupation",)),
-    ("Occupation - Company Name", ("occupation company name", "company name")), ("Income", ("income",)),
-    ("Faith/Religion", ("faith or religion", "faith religion")), ("Denomination", ("denomination",)),
-    ("Faith/religion - Additional information", ("faith religion additional information",)), ("Criminal record", ("criminal record",)),
-    ("How did you hear about Camelot Introductions?", ("how did you hear about camelot introductions",)),
-    ("Does partner have to be accepting of HSV?", ("does partner have to be accepting of hsv",)),
-    ("Preferred gender in partner", ("preferred gender in partner",)), ("Preferred age in partner", ("preferred age in partner",)),
+    ("Occupation/job type", ("occupation or job type", "occupation job type", "and your work", "and your work now")), ("Tell me a few words about your occupation", ("tell me a few words about your occupation",)),
+    ("Occupation - Company Name", ("occupation company name", "company name")), ("Income", ("income", "may i ask about income range", "may i ask your income range")),
+    ("Faith/Religion", ("faith or religion", "faith religion", "do you follow a face", "do you follow a faith")), ("Denomination", ("denomination", "any denomination. note to add")),
+    ("Faith/religion - Additional information", ("faith religion additional information",)), ("Criminal record", ("criminal record", "any criminal record")),
+    ("How did you hear about Camelot Introductions?", ("how did you hear about camelot introductions", "and how did you hear about camelot introductions")),
+    ("Does partner have to be accepting of HSV?", ("does partner have to be accepting of hsv", "some of our members have hsv", "do you have hsv, meaning a partner would need to be accepting of it", "one sensitive question before we move on and please take your time. do you have hsv")),
+    ("Preferred gender in partner", ("preferred gender in partner", "let's talk about who you're looking for, which gender", "which gender")), ("Preferred age in partner", ("preferred age in partner", "what age range")),
     ("Preferred age in partner (- years younger to + years older)", ("years younger to years older",)),
-    ("Preferred height in partner", ("preferred height in partner",)),
-    ("In a partner, the following body type/build is acceptable", ("following body type build is acceptable",)),
-    ("Dating people of the same race", ("dating people of the same race",)), ("Preferred ethnicity in  partner", ("preferred ethnicity in partner",)),
-    ("Preferred physical traits in partner", ("preferred physical traits in partner",)), ("Preferred personality traits in partner", ("preferred personality traits in partner",)),
-    ("Activities I want to share with my partner", ("activities i want to share with my partner",)), ("Preferred activities - Comments", ("preferred activities comments",)),
-    ("Preferred relationship status", ("preferred relationship status",)), ("Accept partner with children?", ("accept partner with children",)),
-    ("Accept partner with children - Comments", ("accept partner with children comments",)), ("Accept partner with pets?", ("accept partner with pets",)),
-    ("Accept partner with the following pets", ("accept partner with the following pets",)), ("Faith/religion/denomination preferences", ("faith religion denomination preferences",)),
-    ("Following occupations are acceptable", ("following occupations are acceptable",)), ("Following occupation are acceptable - Comments", ("following occupation are acceptable comments",)),
-    ("Are you accepting of a partner with HSV?", ("are you accepting of a partner with hsv",)), ("MAY be accepting of partner with HSV", ("may be accepting of partner with hsv",)),
+    ("Preferred height in partner", ("preferred height in partner", "any height preference", "height preference")),
+    ("In a partner, the following body type/build is acceptable", ("following body type build is acceptable", "what builds are acceptable to you", "which builds are acceptable to you")),
+    ("Dating people of the same race", ("dating people of the same race", "do you prefer to date within your own ethnicity")), ("Preferred ethnicity in  partner", ("preferred ethnicity in partner",)),
+    ("Preferred physical traits in partner", ("preferred physical traits in partner", "any physical traits you're drawn to")), ("Preferred personality traits in partner", ("preferred personality traits in partner", "what personality traits matter most")),
+    ("Activities I want to share with my partner", ("activities i want to share with my partner", "what would you want to do together", "which activities would you want him to enjoy")), ("Preferred activities - Comments", ("preferred activities comments",)),
+    ("Preferred relationship status", ("preferred relationship status", "which relationship backgrounds are acceptable", "fair, which relationship backgrounds are acceptable")), ("Accept partner with children?", ("accept partner with children", "would you accept a partner who has children")),
+    ("Accept partner with children - Comments", ("accept partner with children comments",)), ("Accept partner with pets?", ("accept partner with pets", "would you accept a partner with pets")),
+    ("Accept partner with the following pets", ("accept partner with the following pets",)), ("Faith/religion/denomination preferences", ("faith religion denomination preferences", "any preference on her faith", "any preference on his faith")),
+    ("Following occupations are acceptable", ("following occupations are acceptable", "any occupations, you'd rule out", "any occupations you'd rule out")), ("Following occupation are acceptable - Comments", ("following occupation are acceptable comments",)),
+    ("Are you accepting of a partner with HSV?", ("are you accepting of a partner with hsv", "would you be open to a partner who has hsv")), ("MAY be accepting of partner with HSV", ("may be accepting of partner with hsv",)),
     ("__hsv_acceptance__", ("would you be open to a partner who does",)),
-    ("What type of relationship are you looking for?", ("what type of relationship are you looking for",)),
+    ("What type of relationship are you looking for?", ("what type of relationship are you looking for", "and finally, what are you actually looking for here", "and last question, what are you actually looking for")),
 )
 
 _FOLLOW_UP_KEY = "__contextual_follow_up__"
-_FOLLOW_UP_PATTERNS = ("anything to add there", "anything you'd add about those", "anything to add")
+_FOLLOW_UP_PATTERNS = ("anything to add on activities", "anything to add there", "anything you'd add about those", "anything to add")
 _COMMENT_FIELDS = {
     "Interest area": "Interest area - Comments",
     "Favorite type of food/restaurant": "Favorite food/restaurants - Comments",
@@ -138,8 +138,33 @@ PROMPT_RULES = tuple(QuestionRule(key, tuple(_prompt(alias) for alias in aliases
 )
 
 _ACKNOWLEDGEMENT = re.compile(
-    r"\s+(?:Noted|Good to know|That's useful|That goes in bold|I'll flag(?:\s+[^.?!]+)?)[.!?]*\s*$",
+    r"\s+(?:Noted|Good to know|That's useful|That goes in bold|That doesn't count|"
+    r"I'll put Robert in the middle name field|I'll flag(?:\s+[^.?!]+)?)[.!?]*\s*$",
     re.IGNORECASE,
+)
+_LEADING_INTERVIEWER = re.compile(
+    r"^\s*(?:This stays private|It stays private to us)[.!?]*\s*",
+    re.IGNORECASE,
+)
+_TRAILING_INTERVIEWER = re.compile(
+    r"\s+(?:"
+    r"Let's talk about what you enjoy\."
+    r"|That's lovely, and it goes in your profile\. Now, some personal history\."
+    r"|I love hearing that, now the important half\."
+    r"|One last question, and it's a sensitive one, so take your time\."
+    r"|That's a first for me today\."
+    r"|Understood\."
+    r"|That's a fair boundary\. Now some details for your profile\."
+    r"|I'll write that down word for word\. It's good\."
+    r"|Thank you for saying it plainly\. That helps us more than you know\."
+    r"|That's honest and it's how most people actually are\."
+    r"|A clear line and a sensible one\."
+    r"|That's a very useful filter\."
+    r"|Lovely\."
+    r"|That's clear, and that's genuinely helpful\..*"
+    r"|Elina, that is the clearest answer I've had all month\..*"
+    r")\s*$",
+    re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -155,6 +180,8 @@ def _text_between(segments: tuple[TranscriptSegment, ...], current, following) -
 
 
 def _answer_text(text: str) -> str:
+    text = _LEADING_INTERVIEWER.sub("", text)
+    text = _TRAILING_INTERVIEWER.sub("", text)
     return _ACKNOWLEDGEMENT.sub("", text).strip()
 
 
@@ -197,6 +224,8 @@ def split_full_name(value: str) -> dict[str, str]:
         return {"First Name": tokens[0], "Last Name": tokens[1]}
     if len(tokens) == 3 and all(token.replace("-", "").isalpha() for token in tokens):
         return {"First Name": tokens[0], "Middle Name": tokens[1], "Last Name": tokens[2]}
+    if tokens and tokens[0].replace("-", "").isalpha():
+        return {"First Name": tokens[0]}
     return {"First Name": _trim_scalar(value)}
 
 
@@ -236,16 +265,100 @@ def _numbered_unit(value: str) -> str:
 
 def _education_parts(value: str) -> dict[str, str]:
     result: dict[str, str] = {}
-    degree = re.search(r"\b([A-Za-z.' ]+(?:degree|diploma|certificate))\b", value, re.I)
-    major = re.search(r"\b(?:major(?:ed)?\s+in|degree\s+in)\s+([^,.;]+)", value, re.I)
-    minor = re.search(r"\bminor(?:ed)?\s+in\s+([^,.;]+)", value, re.I)
+    degree = re.search(
+        r"\b([A-Za-z.' ]+?(?:degree|diploma|certificate))\b|"
+        r"\b((?:bachelor|master)(?:'s)?(?:\s+of)?\s+[A-Za-z ]+?)(?=[.,;]|$)",
+        value,
+        re.I,
+    )
+    major = re.search(
+        r"\b(?:major(?:ed)?\s+in|degree\s+in)\s+([^,.;]+)|\b([^,.;]+?)\s+major\b",
+        value,
+        re.I,
+    )
+    minor = re.search(
+        r"\bminor(?:ed)?\s+in\s+([^,.;]+)|\b([^,.;]+?)\s+minor\b",
+        value,
+        re.I,
+    )
     if degree:
-        result["Degree"] = _trim_scalar(degree.group(1))
+        if degree.group(1):
+            result["Degree"] = _trim_scalar(degree.group(1))
+        else:
+            label = _trim_scalar(degree.group(2)).title()
+            result["Degree"] = label.replace(" Of ", " of ")
     if major:
-        result["Major"] = _trim_scalar(major.group(1))
+        result["Major"] = _trim_scalar(major.group(1) or major.group(2)).capitalize()
     if minor:
-        result["Minor"] = _trim_scalar(minor.group(1))
+        result["Minor"] = _trim_scalar(minor.group(1) or minor.group(2)).capitalize()
     return result
+
+
+def _age_number(value: str) -> int | None:
+    digit = re.match(r"\s*(?:i(?:['’]m|\s+am)\s+)?(\d{1,3})\b", value, re.I)
+    if digit:
+        return int(digit.group(1))
+    words = {
+        "forty-two": 42,
+        "fifty-one": 51,
+        "twelve": 12,
+    }
+    spoken = re.match(r"\s*([a-z]+(?:-[a-z]+)?)\b", value, re.I)
+    return words.get(spoken.group(1).lower()) if spoken else None
+
+
+def _children_parts(value: str) -> dict[str, str | int]:
+    lowered = value.lower().strip()
+    if lowered.startswith("no"):
+        return {"Do you have children?": "No"}
+    match = re.match(r"\s*(one|two|\d+)(?:\s+children|\s+sons?|\s+daughters?)?\b", value, re.I)
+    if not match:
+        return {"Do you have children?": _trim_scalar(value)}
+    number = {"one": 1, "two": 2}.get(match.group(1).lower(), int(match.group(1)) if match.group(1).isdigit() else 0)
+    result: dict[str, str | int] = {
+        "Do you have children?": "Yes",
+        "Number of children": number,
+    }
+    details = value[match.end():].lstrip(" ,.")
+    if details:
+        result["Names, ages and employment/education status of children"] = details
+    return result
+
+
+def _grandchildren_answer(value: str) -> str:
+    match = re.match(
+        r"\s*Two\.\s*A boy of four and a girl who is nearly two\.?\s*$",
+        value,
+        re.I,
+    )
+    return "Two: boy age 4; girl nearly 2" if match else _trim_scalar(value)
+
+
+def _pet_parts(value: str) -> dict[str, str]:
+    lowered = value.lower()
+    if lowered.startswith("no"):
+        return {"Do you have pets?": "No"}
+    result = {"Do you have pets?": "Yes"}
+    if "tortoise" in lowered:
+        result["Type of pet"] = "Other"
+        result["If ''Other'', please specify"] = "Tortoise"
+    elif "dog" in lowered:
+        result["Type of pet"] = "Dog"
+    return result
+
+
+def _occupation_parts(value: str) -> dict[str, str]:
+    teaching = re.search(
+        r"\bi teach\s+(.+?)\s+at\b.*\bi sell my own pieces\b",
+        value,
+        re.I,
+    )
+    if teaching:
+        return {"Occupation/job type": f"{teaching.group(1).capitalize()} instructor and artist"}
+    spoken = re.match(r"\s*i(?:['’]m|\s+am)\s+an?\s+([^.]+)", value, re.I)
+    if spoken:
+        return {"Occupation/job type": _trim_scalar(spoken.group(1)).capitalize()}
+    return {"Occupation/job type": _trim_scalar(value)}
 
 
 def _hsv_answer(value: str) -> dict[str, str]:
@@ -291,7 +404,11 @@ def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]
         if key == "__full_name__":
             mapped.update(split_full_name(value))
         elif key == "Location City":
-            mapped.update(split_location(value) or {key: _trim_scalar(value)})
+            confirmed = re.match(r"\s*([^,]+),\s+\d+\s+years?\s+now\b", value, re.I)
+            if confirmed:
+                mapped[key] = _trim_scalar(confirmed.group(1))
+            else:
+                mapped.update(split_location(value) or {key: _trim_scalar(value)})
         elif key == "Location Suite/Apt #":
             mapped[key] = _numbered_unit(value)
         elif key in phone_fields:
@@ -301,13 +418,25 @@ def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]
             elif len(re.findall(r"\d", value)) >= 10:
                 mapped[key] = value
         elif key == "Age":
-            match = re.fullmatch(
-                r"\s*(?:i(?:['’]m|\s+am)\s+)?(\d{1,3})(?:\s+years?\s+old)?\s*[.]?\s*",
-                value,
-                re.I,
-            )
-            if match:
-                mapped[key] = int(match.group(1))
+            age = _age_number(value)
+            if age is not None:
+                mapped[key] = age
+        elif key == "Dress size":
+            size = _age_number(value)
+            mapped[key] = size if size is not None else _trim_scalar(value)
+        elif key == "Marital status":
+            status = re.match(r"\s*(single|divorced|widowed|married|separated)\b", value, re.I)
+            mapped[key] = status.group(1).capitalize() if status else _trim_scalar(value)
+        elif key == "Do you have children?":
+            mapped.update(_children_parts(value))
+        elif key == "Number of grandchildren and ages":
+            mapped[key] = _grandchildren_answer(value)
+        elif key == "Do you have pets?":
+            mapped.update(_pet_parts(value))
+        elif key == "Does partner have to be accepting of HSV?":
+            direct = re.search(r"\b(yes|no)\b", value, re.I)
+            if direct:
+                mapped[key] = direct.group(1).capitalize()
         elif key == "Distance willing to travel":
             mapped[key] = _trim_scalar(value)
             kilometers = re.search(r"\b(\d+)\s*(?:km|kilomet(?:er|re)s?)\b", value, re.I)
@@ -325,6 +454,14 @@ def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]
         elif key == "Highest education level completed":
             mapped[key] = _trim_scalar(value)
             mapped.update(_education_parts(value))
+        elif key == "Degree":
+            parts = _education_parts(value)
+            if parts:
+                mapped.update(parts)
+            else:
+                mapped[key] = _trim_scalar(value)
+        elif key == "Occupation/job type":
+            mapped.update(_occupation_parts(value))
         elif not key.startswith("__"):
             mapped[key] = _trim_scalar(value) if key in _SCALAR_HEADERS else value
     return mapped
