@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+audio_transcripts/*
+!audio_transcripts/.gitkeep
+
+excels/*
+!excels/.gitkeep
