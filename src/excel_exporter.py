@@ -60,6 +60,11 @@ def _load_approved_headers(template_path: Path) -> tuple[str, ...]:
         workbook.close()
 
 
+def load_profile_headers(template_path: Path) -> tuple[str, ...]:
+    """Return the exact writable profile headers from the approved template."""
+    return _load_approved_headers(Path(template_path))[len(METADATA_HEADERS) :]
+
+
 def _load_target_workbook(template_path: Path, workbook_path: Path):
     return load_workbook(workbook_path if workbook_path.exists() else template_path)
 

@@ -1,51 +1,113 @@
 # Interview Transcriber MVP
 
-This local command-line tool transcribes an interview, maps answers to the
-approved interview-profile fields, writes a timestamped text transcript, and
-creates or updates one row in an Excel workbook. It uses `faster-whisper` and
-`openpyxl`; no cloud service, paid API, frontend, or database is involved.
+This command-line tool:
 
-## Run it
+1. transcribes interview audio locally with Faster Whisper;
+2. chunks the timestamped transcript without regex question matching;
+3. sends the chunks to Groq for evidence-backed JSON extraction; and
+4. creates or updates one row in the approved Excel workbook.
+
+Questions that were not asked, ambiguous answers, and unsupported model output
+remain blank in Excel.
+
+## Requirements
+
+- Windows with Python 3.12
+- an NVIDIA CUDA-capable GPU for the default configuration
+- a Groq API key
+
+The current defaults are:
+
+```text
+Whisper model:  distil-large-v3
+Whisper device: cuda
+Compute type:   int8_float16
+Groq model:     openai/gpt-oss-20b
+```
+
+`distil-large-v3` is a more accurate English long-form model than the previous
+`small.en` default while remaining suitable for the repository owner's 4 GB
+RTX 3050. If `int8_float16` is unavailable but CUDA INT8 is supported, the
+application uses `int8` on the same GPU. It never silently falls back to CPU.
+
+## Install and run
 
 From the repository root in Windows PowerShell:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:GROQ_API_KEY = "your-groq-api-key"
 .\.venv\Scripts\python.exe src/main.py Interview_audios excels/interview_profiles.xlsx
 ```
 
-The first command run that uses a given Whisper model downloads that model
-(the default is `small.en`). After it is cached, transcription runs locally on
-your machine. Use `--model`, `--device`, and `--compute-type` to select a
-different local Whisper configuration.
+The key is read from the environment only. It is not saved in transcripts,
+JSON artifacts, the workbook, or logs.
 
-The input can be one supported audio file or a directory containing MP3, WAV,
-M4A, MP4, or FLAC files. The directory command above processes supported files
-in a stable filename order. Other options are:
+The first run downloads the selected Whisper model. Later runs reuse the local
+cache. The input may be one MP3, WAV, M4A, MP4, or FLAC file, or a directory
+containing those file types.
+
+## Configuration
 
 ```text
 --template excels/interview_profiles_template.xlsx
 --transcript-dir audio_transcripts
---model small.en
---device cpu
---compute-type int8
+--model distil-large-v3
+--device cuda
+--compute-type int8_float16
+--groq-model openai/gpt-oss-20b
+--chunk-characters 8000
+--chunk-overlap 2
+--groq-retries 3
 ```
 
-## Outputs and repeat runs
+`GROQ_MODEL` can set the model without a CLI argument. A CLI
+`--groq-model` value takes precedence. `openai/gpt-oss-20b` is recommended
+because Groq supports strict JSON Schema output for it.
+`llama-3.3-70b-versatile` is also supported, using JSON-object mode plus local
+validation and retries.
 
-The workbook is created at the supplied workbook path (for example,
-`excels/interview_profiles.xlsx`). Each full transcript is written to
-`audio_transcripts/interview_000001_transcript.txt` and linked from its workbook
-row. The generated workbook and transcripts are local output artifacts.
+To run Whisper explicitly on the CPU:
 
-Running the same source-audio filename again upserts its existing workbook row
-and transcript instead of adding a duplicate row. Fields not asked in the new
-interview are deliberately left blank; updating a row clears previously mapped
-profile fields that are now unasked.
+```powershell
+.\.venv\Scripts\python.exe src/main.py Interview_audios excels/interview_profiles.xlsx `
+  --model small.en --device cpu --compute-type int8
+```
 
-## Scope
+## Outputs
 
-The MVP assumes a clear two-person interview where the interviewer generally
-speaks first and speakers mostly alternate. It does not provide advanced
-speaker diarization, speaker recognition, or reliable handling of frequent
-overlap and interruptions.
+For Interview ID `1`, the pipeline creates:
+
+```text
+audio_transcripts/interview_000001_transcript.txt
+audio_transcripts/interview_000001_extraction_chunks.json
+audio_transcripts/interview_000001_profile.json
+```
+
+The chunk JSON records every model observation and its supporting transcript
+segment IDs. The profile JSON records the consolidated answers written to the
+workbook. The transcript is linked from the corresponding Excel row.
+
+Running the same source filename again overwrites its audit artifacts and
+updates its existing workbook row instead of creating a duplicate. Profile
+fields omitted on a repeat run are cleared so unasked questions stay blank.
+
+## Free tier and privacy
+
+The default model is available under Groq's free-plan rate limits. The client
+retries transient and rate-limit failures, but a large batch can still exhaust
+the account's daily quota. Current limits are listed in
+[Groq's rate-limit documentation](https://console.groq.com/docs/rate-limits).
+
+Audio transcription remains local, but transcript chunks and extracted
+observations are sent to Groq. Do not process interviews through this workflow
+unless that data transfer is permitted by the interviewee's consent and your
+privacy requirements.
+
+## Limitations
+
+- No advanced speaker diarization or speaker recognition.
+- Strict JSON structure does not by itself guarantee semantic accuracy, so the
+  application also validates field names, evidence, segment references, and
+  consolidation references.
+- Final output should still be reviewed when used beyond a demo.
