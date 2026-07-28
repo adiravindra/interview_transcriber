@@ -18,6 +18,7 @@ METADATA_HEADERS = ("Interview ID", "Source Audio", "Transcript Link")
 _PROFILE_START_COLUMN = 4
 _PROFILE_END_COLUMN = 119
 _APPROVED_HEADERS_SHA256 = "11bba874934518dfd2a4c6217e797df9ccb3664bc11abd1237d2fe3b71af56e8"
+_APPROVED_TEMPLATE_SHA256 = "67757dc665ce63798e7e5b3a38dabc340d8d4c2046bb15adfa6980e0e7b77249"
 
 
 def _headers(sheet) -> tuple[str, ...]:
@@ -45,6 +46,9 @@ def validate_headers(
 
 
 def _load_approved_headers(template_path: Path) -> tuple[str, ...]:
+    template_fingerprint = hashlib.sha256(template_path.read_bytes()).hexdigest()
+    if template_fingerprint != _APPROVED_TEMPLATE_SHA256:
+        raise ValueError("Workbook must use the approved template.")
     workbook = load_workbook(template_path, read_only=True)
     try:
         if workbook.sheetnames != [TEMPLATE_SHEET]:

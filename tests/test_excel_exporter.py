@@ -108,13 +108,34 @@ class ExcelExporterTests(unittest.TestCase):
             workbook.save(template)
             workbook.close()
 
-            with self.assertRaisesRegex(ValueError, "approved 119 headers"):
+            with self.assertRaisesRegex(ValueError, "approved (119 headers|template)"):
                 upsert_interview(
                     template,
                     Path(folder) / "profiles.xlsx",
                     InterviewRecord("interview.mp3", {}),
                     Path(folder) / "transcript.txt",
                 )
+
+    def test_rejects_a_template_with_only_a_workbook_setting_changed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            template = Path(folder) / "altered-template.xlsx"
+            output = Path(folder) / "profiles.xlsx"
+            shutil.copyfile(TEMPLATE, template)
+            workbook = load_workbook(template)
+            sheet = workbook["Interviews"]
+            sheet.sheet_view.showGridLines = not bool(sheet.sheet_view.showGridLines)
+            workbook.save(template)
+            workbook.close()
+
+            with self.assertRaisesRegex(ValueError, "approved template"):
+                upsert_interview(
+                    template,
+                    output,
+                    InterviewRecord("interview.mp3", {}),
+                    Path(folder) / "transcript.txt",
+                )
+
+            self.assertFalse(output.exists())
 
     def test_rejects_an_output_workbook_with_an_altered_schema(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -202,6 +223,34 @@ class ExcelExporterTests(unittest.TestCase):
 
             with patch("excel_exporter.os.replace", side_effect=OSError("replace failed")):
                 with self.assertRaisesRegex(OSError, "replace failed"):
+                    upsert_interview(
+                        TEMPLATE,
+                        output,
+                        InterviewRecord("interview.mp3", {"First Name": "Changed"}),
+                        transcript,
+                    )
+
+            workbook = load_workbook(output)
+            self.addCleanup(workbook.close)
+            self.assertEqual(workbook["Interviews"]["L2"].value, "Original")
+            self.assertEqual(list(Path(folder).glob("*.xlsx")), [output])
+
+    def test_workbook_save_failure_preserves_existing_workbook_without_temp_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "profiles.xlsx"
+            transcript = Path(folder) / "transcript.txt"
+            upsert_interview(
+                TEMPLATE,
+                output,
+                InterviewRecord("interview.mp3", {"First Name": "Original"}),
+                transcript,
+            )
+
+            with patch(
+                "openpyxl.workbook.workbook.Workbook.save",
+                side_effect=OSError("save failed"),
+            ):
+                with self.assertRaisesRegex(OSError, "save failed"):
                     upsert_interview(
                         TEMPLATE,
                         output,
