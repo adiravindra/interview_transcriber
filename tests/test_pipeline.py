@@ -33,14 +33,18 @@ class FakeExtractor:
         observation = ExtractionObservation(
             field="Age",
             value=age,
+            question_evidence="How old are you?",
             evidence=evidence,
+            question_segment_ids=(1,),
             segment_ids=(1,),
             confidence="high",
         )
         answer = ConsolidatedAnswer(
             field="Age",
             value=age,
+            question_evidence="How old are you?",
             evidence=evidence,
+            question_segment_ids=(1,),
             segment_ids=(1,),
             supporting_observation_ids=(1,),
             confidence="high",

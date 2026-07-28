@@ -56,16 +56,17 @@ containing those file types.
 --device cuda
 --compute-type int8_float16
 --groq-model openai/gpt-oss-20b
---chunk-characters 8000
+--chunk-characters 2000
 --chunk-overlap 2
 --groq-retries 3
 ```
 
 `GROQ_MODEL` can set the model without a CLI argument. A CLI
-`--groq-model` value takes precedence. `openai/gpt-oss-20b` is recommended
-because Groq supports strict JSON Schema output for it.
-`llama-3.3-70b-versatile` is also supported, using JSON-object mode plus local
-validation and retries.
+`--groq-model` value takes precedence. `openai/gpt-oss-20b` is recommended.
+The client uses Groq's streamed JSON-object mode with a free-tier-sized
+completion limit, then validates the complete object locally.
+`llama-3.3-70b-versatile` is also supported with the same JSON and validation
+boundary.
 
 To run Whisper explicitly on the CPU:
 
@@ -107,7 +108,9 @@ privacy requirements.
 ## Limitations
 
 - No advanced speaker diarization or speaker recognition.
-- Strict JSON structure does not by itself guarantee semantic accuracy, so the
-  application also validates field names, evidence, segment references, and
-  consolidation references.
+- JSON syntax does not guarantee semantic accuracy, so every observation must
+  include separate exact question and answer evidence, valid segment
+  references, and an approved field name.
+- Overlap duplicates are consolidated locally. Conflicting values are omitted
+  rather than guessed.
 - Final output should still be reviewed when used beyond a demo.

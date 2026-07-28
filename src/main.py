@@ -8,6 +8,18 @@ from excel_exporter import load_profile_headers
 from groq_extractor import DEFAULT_MODEL, GroqInterviewExtractor
 from pipeline import run_pipeline
 from transcriber import WhisperTranscriber
+from transcript_chunker import DEFAULT_CHUNK_CHARACTERS
+
+
+def load_local_environment() -> None:
+    """Load repository-local secrets without overriding explicit environment values."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError as error:
+        raise RuntimeError(
+            "python-dotenv is required to load GROQ_API_KEY from .env"
+        ) from error
+    load_dotenv(override=False)
 
 
 def _positive_int(value: str) -> int:
@@ -58,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--chunk-characters",
         type=_positive_int,
-        default=8000,
+        default=DEFAULT_CHUNK_CHARACTERS,
         help="Maximum rendered characters per transcript chunk.",
     )
     parser.add_argument(
@@ -82,10 +94,12 @@ def main(
     transcriber_factory=WhisperTranscriber,
     extractor_factory=GroqInterviewExtractor,
     profile_headers_loader=load_profile_headers,
+    dotenv_loader=load_local_environment,
 ) -> int:
     """Run the pipeline and turn supported user/runtime errors into exit code 2."""
-    args = build_parser().parse_args(argv)
     try:
+        dotenv_loader()
+        args = build_parser().parse_args(argv)
         transcriber = transcriber_factory(args.model, args.device, args.compute_type)
         profile_headers = profile_headers_loader(args.template)
         extractor = extractor_factory(

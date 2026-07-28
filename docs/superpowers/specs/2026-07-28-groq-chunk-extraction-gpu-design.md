@@ -7,6 +7,24 @@ pairing portions of `2026-07-28-interview-transcriber-mvp-design.md`. Workbook
 upsert, transcript linking, stable IDs, and blank-unasked-field behavior remain
 in force.
 
+### Runtime amendment
+
+Real free-tier verification supersedes any conflicting implementation detail
+below:
+
+- use 2,000-character chunks;
+- call GPT-OSS with one user message, streamed JSON-object mode,
+  `temperature=1`, `top_p=1`, `reasoning_effort=low`,
+  `include_reasoning=false`, and a 2,048-token completion cap;
+- locally validate the complete streamed JSON;
+- require separate exact interviewer-question and candidate-answer evidence
+  plus segment IDs for every observation; and
+- consolidate overlap duplicates locally, omitting genuine conflicts.
+
+This replaces strict-schema constrained decoding and the second Groq
+consolidation call, which were unreliable or exceeded the 8K TPM free-tier
+envelope on the supplied transcripts.
+
 ## Goal
 
 Improve transcription accuracy and replace the maintained regex prompt catalog

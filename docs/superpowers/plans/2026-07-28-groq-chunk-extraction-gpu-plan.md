@@ -1,5 +1,12 @@
 # Groq Chunk Extraction and GPU Transcription Implementation Plan
 
+> **Runtime amendment:** Real Groq free-tier verification changed the extraction
+> request to 2,000-character chunks, one-user-message streamed JSON-object mode,
+> low hidden reasoning, and a 2,048-token cap. Each observation now requires
+> separate question and answer evidence. Consolidation is local and
+> conservative; conflicting values are omitted. These decisions supersede
+> strict-schema and second-model-pass steps below.
+
 > **Required workflow:** implement test-first, one task at a time, and use the
 > verification-before-completion workflow before reporting success.
 

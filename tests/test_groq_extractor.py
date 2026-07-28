@@ -3,25 +3,26 @@ import unittest
 from unittest.mock import patch
 
 from groq_extractor import GroqInterviewExtractor
-from models import TranscriptChunk
+from models import ExtractionObservation, TranscriptChunk
 
 
 PROFILE_HEADERS = ("Age", "First Name", "Activities/hobbies I enjoy")
 
 
-class FakeMessage:
+class FakeDelta:
     def __init__(self, content):
         self.content = content
 
 
-class FakeChoice:
-    def __init__(self, content):
-        self.message = FakeMessage(content)
+class FakeStreamChoice:
+    def __init__(self, content, finish_reason=None):
+        self.delta = FakeDelta(content)
+        self.finish_reason = finish_reason
 
 
-class FakeResponse:
-    def __init__(self, payload):
-        self.choices = (FakeChoice(json.dumps(payload)),)
+class FakeStreamChunk:
+    def __init__(self, content, finish_reason=None):
+        self.choices = (FakeStreamChoice(content, finish_reason),)
 
 
 class FakeCompletions:
@@ -34,7 +35,16 @@ class FakeCompletions:
         result = self.results.pop(0) if len(self.results) > 1 else self.results[0]
         if isinstance(result, Exception):
             raise result
-        return FakeResponse(result)
+        if isinstance(result, tuple) and result and isinstance(result[0], FakeStreamChunk):
+            return iter(result)
+        content = json.dumps(result)
+        midpoint = max(1, len(content) // 2)
+        return iter(
+            (
+                FakeStreamChunk(content[:midpoint]),
+                FakeStreamChunk(content[midpoint:], "stop"),
+            )
+        )
 
 
 class FakeChat:
@@ -51,7 +61,9 @@ def observation_payload(**overrides):
     value = {
         "field": "Age",
         "value": 42,
+        "question_evidence": "How old are you?",
         "evidence": "I'm 42.",
+        "question_segment_ids": [1],
         "segment_ids": [2],
         "confidence": "high",
     }
@@ -93,7 +105,7 @@ class GroqInterviewExtractorTests(unittest.TestCase):
 
         constructor.assert_not_called()
 
-    def test_gpt_oss_uses_strict_json_schema_and_exact_field_enum(self):
+    def test_gpt_oss_uses_working_streaming_json_request_contract(self):
         client = FakeClient((observation_payload(),))
         extractor = GroqInterviewExtractor(
             PROFILE_HEADERS,
@@ -105,18 +117,23 @@ class GroqInterviewExtractorTests(unittest.TestCase):
 
         self.assertEqual(observations[0].field, "Age")
         call = client.chat.completions.calls[0]
-        response_format = call["response_format"]
-        self.assertEqual(response_format["type"], "json_schema")
-        self.assertTrue(response_format["json_schema"]["strict"])
-        item_schema = response_format["json_schema"]["schema"]["properties"][
-            "observations"
-        ]["items"]
-        self.assertEqual(item_schema["properties"]["field"]["enum"], list(PROFILE_HEADERS))
-        prompt_text = "\n".join(message["content"] for message in call["messages"])
+        self.assertEqual(call["response_format"], {"type": "json_object"})
+        self.assertEqual(call["temperature"], 1)
+        self.assertEqual(call["max_completion_tokens"], 2048)
+        self.assertEqual(call["top_p"], 1)
+        self.assertEqual(call["reasoning_effort"], "low")
+        self.assertFalse(call["include_reasoning"])
+        self.assertTrue(call["stream"])
+        self.assertIsNone(call["stop"])
+        self.assertEqual(len(call["messages"]), 1)
+        self.assertEqual(call["messages"][0]["role"], "user")
+        prompt_text = call["messages"][0]["content"]
+        self.assertIn("sole key is observations", prompt_text)
+        self.assertIn("question_evidence", prompt_text)
         self.assertIn("S0002", prompt_text)
         self.assertIn("Activities/hobbies I enjoy", prompt_text)
 
-    def test_llama_override_uses_json_object_mode(self):
+    def test_llama_override_omits_gpt_oss_reasoning_parameters(self):
         client = FakeClient((observation_payload(),))
         extractor = GroqInterviewExtractor(
             PROFILE_HEADERS,
@@ -129,13 +146,16 @@ class GroqInterviewExtractorTests(unittest.TestCase):
 
         call = client.chat.completions.calls[0]
         self.assertEqual(call["response_format"], {"type": "json_object"})
-        self.assertIn("valid JSON", call["messages"][0]["content"])
+        self.assertNotIn("reasoning_effort", call)
+        self.assertNotIn("include_reasoning", call)
 
     def test_rejects_unknown_metadata_blank_evidence_and_invalid_segments(self):
         invalid_payloads = (
             observation_payload(field="Unknown"),
             observation_payload(field="Interview ID"),
+            observation_payload(question_evidence=" "),
             observation_payload(evidence=" "),
+            observation_payload(question_segment_ids=[999]),
             observation_payload(segment_ids=[999]),
         )
         for payload in invalid_payloads:
@@ -163,7 +183,7 @@ class GroqInterviewExtractorTests(unittest.TestCase):
             extractor.extract_chunk(self.chunk)
 
     def test_consolidates_validated_observations_and_omits_unasked_fields(self):
-        client = FakeClient((observation_payload(), answer_payload()))
+        client = FakeClient((observation_payload(),))
         extractor = GroqInterviewExtractor(
             PROFILE_HEADERS,
             api_key="test-key",
@@ -174,36 +194,46 @@ class GroqInterviewExtractorTests(unittest.TestCase):
 
         self.assertEqual(len(chunk_results), 1)
         self.assertEqual(extractor.answers_to_mapping(answers), {"Age": 42})
-        consolidation_call = client.chat.completions.calls[1]
-        user_content = consolidation_call["messages"][1]["content"]
-        self.assertIn('"observation_id": 1', user_content)
-        self.assertNotIn('"field": "First Name"', user_content)
+        self.assertEqual(len(client.chat.completions.calls), 1)
 
-    def test_rejects_duplicate_fields_and_unknown_observation_references(self):
-        duplicate = answer_payload()["answers"][0]
-        invalid_payloads = (
-            {"answers": [duplicate, dict(duplicate)]},
-            answer_payload(supporting_observation_ids=[2]),
+    def test_local_consolidation_merges_duplicates_and_omits_real_conflicts(self):
+        extractor = GroqInterviewExtractor(
+            PROFILE_HEADERS,
+            api_key="test-key",
+            client=FakeClient((observation_payload(),)),
         )
-        for payload in invalid_payloads:
-            with self.subTest(payload=payload):
-                client = FakeClient((observation_payload(), payload))
-                extractor = GroqInterviewExtractor(
-                    PROFILE_HEADERS,
-                    api_key="test-key",
-                    max_retries=1,
-                    client=client,
-                )
-                observations = extractor.extract_chunk(self.chunk)
-                with self.assertRaises(ValueError):
-                    extractor.consolidate(observations, {1, 2})
+        duplicate_observations = (
+            ExtractionObservation(
+                "Age", "42", "How old are you?", "I'm 42.", (1,), (2,), "high"
+            ),
+            ExtractionObservation(
+                "Age", 42, "How old are you?", "I'm 42.", (1,), (2,), "high"
+            ),
+        )
+        conflicting_observations = duplicate_observations + (
+            ExtractionObservation(
+                "Age", 57, "How old are you?", "I am 57.", (1,), (3,), "high"
+            ),
+        )
 
-    def test_retries_transient_and_invalid_json_responses(self):
+        merged = extractor.consolidate(duplicate_observations, {1, 2})
+        conflicted = extractor.consolidate(conflicting_observations, {1, 2, 3})
+
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0].value, "42")
+        self.assertEqual(merged[0].supporting_observation_ids, (1, 2))
+        self.assertEqual(conflicted, ())
+
+    def test_retries_transient_invalid_and_truncated_streams(self):
         sleeps = []
+        truncated = (
+            FakeStreamChunk('{"observations":[', None),
+            FakeStreamChunk("", "length"),
+        )
         client = FakeClient(
             (
                 RuntimeError("temporary failure"),
-                {"not_observations": []},
+                truncated,
                 observation_payload(),
             )
         )

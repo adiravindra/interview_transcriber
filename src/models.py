@@ -31,7 +31,9 @@ class TranscriptChunk:
 class ExtractionObservation:
     field: str
     value: CellValue
+    question_evidence: str
     evidence: str
+    question_segment_ids: tuple[int, ...]
     segment_ids: tuple[int, ...]
     confidence: str
 
@@ -40,7 +42,9 @@ class ExtractionObservation:
 class ConsolidatedAnswer:
     field: str
     value: CellValue
+    question_evidence: str
     evidence: str
+    question_segment_ids: tuple[int, ...]
     segment_ids: tuple[int, ...]
     supporting_observation_ids: tuple[int, ...]
     confidence: str

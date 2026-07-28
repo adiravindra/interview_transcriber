@@ -5,6 +5,9 @@ from __future__ import annotations
 from models import TranscriptChunk, TranscriptSegment
 
 
+DEFAULT_CHUNK_CHARACTERS = 2000
+
+
 def _format_timestamp(seconds: float) -> str:
     total_ms = round(seconds * 1000)
     minutes, remainder = divmod(total_ms, 60_000)
@@ -23,7 +26,7 @@ def _render_segment(segment_id: int, segment: TranscriptSegment) -> str:
 
 def chunk_transcript(
     segments: tuple[TranscriptSegment, ...],
-    max_characters: int = 8000,
+    max_characters: int = DEFAULT_CHUNK_CHARACTERS,
     overlap_segments: int = 2,
 ) -> tuple[TranscriptChunk, ...]:
     """Return complete-segment chunks with stable IDs and bounded overlap."""

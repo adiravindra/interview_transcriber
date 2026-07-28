@@ -34,7 +34,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(args.device, "cuda")
         self.assertEqual(args.compute_type, "int8_float16")
         self.assertEqual(args.groq_model, "openai/gpt-oss-20b")
-        self.assertEqual(args.chunk_characters, 8000)
+        self.assertEqual(args.chunk_characters, 2000)
         self.assertEqual(args.chunk_overlap, 2)
         self.assertEqual(args.groq_retries, 3)
 
@@ -97,6 +97,33 @@ class MainTests(unittest.TestCase):
         self.assertEqual(call["extractor"].profile_headers, ("Age", "First Name"))
         self.assertEqual(call["extractor"].max_retries, 4)
 
+    def test_loads_dotenv_before_resolving_the_groq_model_and_key(self):
+        extractors = []
+
+        def load_dotenv():
+            os.environ["GROQ_API_KEY"] = "loaded-secret"
+            os.environ["GROQ_MODEL"] = "llama-3.3-70b-versatile"
+
+        def extractor_factory(profile_headers, model_name, max_retries):
+            extractor = FakeExtractor(profile_headers, model_name, max_retries)
+            extractors.append(extractor)
+            return extractor
+
+        import os
+
+        with patch.dict("os.environ", {}, clear=True):
+            code = main(
+                ["audio", "profiles.xlsx"],
+                pipeline_runner=lambda **_kwargs: (1,),
+                transcriber_factory=FakeTranscriber,
+                extractor_factory=extractor_factory,
+                profile_headers_loader=lambda _path: ("Age",),
+                dotenv_loader=load_dotenv,
+            )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(extractors[0].model_name, "llama-3.3-70b-versatile")
+
     def test_missing_groq_api_key_returns_two_without_echoing_a_secret(self):
         errors = io.StringIO()
         with (
@@ -107,6 +134,7 @@ class MainTests(unittest.TestCase):
                 ["audio", "profiles.xlsx"],
                 transcriber_factory=FakeTranscriber,
                 profile_headers_loader=lambda _path: ("Age",),
+                dotenv_loader=lambda: None,
             )
 
         self.assertEqual(code, 2)

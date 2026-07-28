@@ -10,7 +10,7 @@ from tempfile import NamedTemporaryFile
 
 from excel_exporter import resolve_interview_id, upsert_interview
 from models import InterviewRecord, TranscriptSegment
-from transcript_chunker import chunk_transcript
+from transcript_chunker import DEFAULT_CHUNK_CHARACTERS, chunk_transcript
 
 
 SUPPORTED_AUDIO_EXTENSIONS = frozenset({".mp3", ".wav", ".m4a", ".mp4", ".flac"})
@@ -125,7 +125,7 @@ def run_pipeline(
     transcribe,
     extractor,
     *,
-    chunk_characters: int = 8000,
+    chunk_characters: int = DEFAULT_CHUNK_CHARACTERS,
     chunk_overlap: int = 2,
 ) -> tuple[int, ...]:
     """Transcribe, extract, audit, and upsert serial interview inputs."""

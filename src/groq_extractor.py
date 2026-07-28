@@ -1,4 +1,4 @@
-"""Extract evidence-backed workbook answers through Groq structured outputs."""
+"""Extract evidence-backed workbook answers through Groq JSON streams."""
 
 from __future__ import annotations
 
@@ -19,83 +19,13 @@ from models import (
 
 CONFIDENCE_VALUES = ("high", "medium", "low")
 DEFAULT_MODEL = "openai/gpt-oss-20b"
+DEFAULT_MAX_COMPLETION_TOKENS = 2048
 
 
 def _create_groq_client(api_key: str):
     from groq import Groq
 
     return Groq(api_key=api_key)
-
-
-def _value_schema() -> dict:
-    return {
-        "anyOf": (
-            {"type": "string"},
-            {"type": "number"},
-            {"type": "boolean"},
-        )
-    }
-
-
-def _observation_item_schema(profile_headers: tuple[str, ...]) -> dict:
-    properties = {
-        "field": {"type": "string", "enum": list(profile_headers)},
-        "value": _value_schema(),
-        "evidence": {"type": "string"},
-        "segment_ids": {
-            "type": "array",
-            "items": {"type": "integer"},
-        },
-        "confidence": {"type": "string", "enum": list(CONFIDENCE_VALUES)},
-    }
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": list(properties),
-        "additionalProperties": False,
-    }
-
-
-def _chunk_schema(profile_headers: tuple[str, ...]) -> dict:
-    return {
-        "type": "object",
-        "properties": {
-            "observations": {
-                "type": "array",
-                "items": _observation_item_schema(profile_headers),
-            }
-        },
-        "required": ["observations"],
-        "additionalProperties": False,
-    }
-
-
-def _answer_item_schema(profile_headers: tuple[str, ...]) -> dict:
-    properties = dict(_observation_item_schema(profile_headers)["properties"])
-    properties["supporting_observation_ids"] = {
-        "type": "array",
-        "items": {"type": "integer"},
-    }
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": list(properties),
-        "additionalProperties": False,
-    }
-
-
-def _consolidation_schema(profile_headers: tuple[str, ...]) -> dict:
-    return {
-        "type": "object",
-        "properties": {
-            "answers": {
-                "type": "array",
-                "items": _answer_item_schema(profile_headers),
-            }
-        },
-        "required": ["answers"],
-        "additionalProperties": False,
-    }
 
 
 def _is_supported_value(value) -> bool:
@@ -126,6 +56,41 @@ def _retry_after_seconds(error: Exception, fallback: float) -> float:
         except (TypeError, ValueError):
             pass
     return fallback
+
+
+def _safe_api_error_summary(error: Exception) -> str:
+    parts = [type(error).__name__]
+    status_code = getattr(error, "status_code", None)
+    if status_code is not None:
+        parts.append(f"HTTP {status_code}")
+    body = getattr(error, "body", None)
+    error_body = body.get("error", {}) if isinstance(body, dict) else {}
+    code = error_body.get("code") if isinstance(error_body, dict) else None
+    if code:
+        parts.append(f"code {code}")
+    return ", ".join(parts)
+
+
+def _parse_json_content(content: str):
+    content = content.strip()
+    if content.startswith("```"):
+        lines = content.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        content = "\n".join(lines).strip()
+    if not content:
+        raise ValueError("Groq returned no final JSON content")
+    return json.loads(content)
+
+
+def _normalized_value(value: CellValue) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return " ".join(str(value).split()).casefold().rstrip(".")
 
 
 class GroqInterviewExtractor:
@@ -162,47 +127,57 @@ class GroqInterviewExtractor:
         self._sleeper = sleeper
 
     @property
-    def _uses_strict_schema(self) -> bool:
+    def _uses_gpt_oss_reasoning(self) -> bool:
         return self.model_name.startswith("openai/gpt-oss-")
-
-    def _response_format(self, schema_name: str, schema: dict) -> dict:
-        if self._uses_strict_schema:
-            return {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": schema_name,
-                    "strict": True,
-                    "schema": schema,
-                },
-            }
-        return {"type": "json_object"}
 
     def _request_and_validate(
         self,
         *,
         messages: list[dict[str, str]],
-        schema_name: str,
-        schema: dict,
         validator: Callable[[object], object],
     ):
         last_validation_error: ValueError | None = None
+        last_api_summary: str | None = None
         for attempt in range(self.max_retries):
             try:
-                response = self._client.chat.completions.create(
-                    model=self.model_name,
-                    messages=messages,
-                    temperature=0,
-                    response_format=self._response_format(schema_name, schema),
+                request = {
+                    "model": self.model_name,
+                    "messages": messages,
+                    "temperature": 1,
+                    "max_completion_tokens": DEFAULT_MAX_COMPLETION_TOKENS,
+                    "top_p": 1,
+                    "stream": True,
+                    "stop": None,
+                    "response_format": {"type": "json_object"},
+                }
+                if self._uses_gpt_oss_reasoning:
+                    request.update(
+                        reasoning_effort="low",
+                        include_reasoning=False,
+                    )
+                stream = self._client.chat.completions.create(
+                    **request
                 )
-                content = response.choices[0].message.content
-                payload = json.loads(content)
+                content_parts: list[str] = []
+                finish_reason = None
+                for event in stream:
+                    choice = event.choices[0]
+                    content_parts.append(choice.delta.content or "")
+                    if choice.finish_reason is not None:
+                        finish_reason = choice.finish_reason
+                if finish_reason == "length":
+                    raise ValueError("Groq completion reached its token limit")
+                payload = _parse_json_content("".join(content_parts))
                 return validator(payload)
             except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError) as error:
                 last_validation_error = (
                     error if isinstance(error, ValueError) else ValueError(str(error))
                 )
+                last_api_summary = None
                 retry_delay = min(2**attempt, 8)
             except Exception as error:
+                last_validation_error = None
+                last_api_summary = _safe_api_error_summary(error)
                 retry_delay = _retry_after_seconds(error, min(2**attempt, 8))
 
             if attempt + 1 < self.max_retries:
@@ -210,26 +185,35 @@ class GroqInterviewExtractor:
 
         if last_validation_error is not None:
             raise last_validation_error
+        detail = f" ({last_api_summary})" if last_api_summary else ""
         raise RuntimeError(
-            f"Groq request failed after {self.max_retries} attempts"
+            f"Groq request failed after {self.max_retries} attempts{detail}"
         ) from None
 
     def _chunk_messages(self, chunk: TranscriptChunk) -> list[dict[str, str]]:
         headers = "\n".join(f"- {header}" for header in self.profile_headers)
-        system = (
-            "Return valid JSON only. Extract explicit candidate answers from an "
-            "interview transcript chunk. Use only one of the exact allowed Excel "
-            "field names below. Omit absent or ambiguous answers; never infer. "
-            "Do not use interviewer wording as the answer. Evidence must be an "
-            "exact nonblank excerpt from the chunk and segment_ids must identify "
-            "the supporting S-numbers. Prefer omission or low confidence over "
-            f"guessing.\n\nAllowed fields:\n{headers}"
-        )
-        user = (
+        prompt = (
+            "Return exactly one valid JSON object whose sole key is observations. "
+            "observations is an array. Every observation has exactly seven keys: "
+            "field, value, question_evidence, evidence, question_segment_ids, "
+            "segment_ids, confidence. field must be one "
+            "exact allowed Excel field below. value is a JSON string, number, or "
+            "boolean containing the candidate's answer. question_evidence is an "
+            "exact nonblank excerpt containing the interviewer question that "
+            "clearly requests this field. evidence is an exact nonblank excerpt "
+            "containing the candidate answer. question_segment_ids and segment_ids "
+            "are arrays of positive "
+            "integers without the S prefix. confidence is high, medium, or low. "
+            "Use an empty observations array when nothing is supported.\n\n"
+            "Extract only when both the corresponding interviewer question and an "
+            "explicit candidate answer are present in this chunk. Omit absent or "
+            "ambiguous answers; never infer. Do not use interviewer wording as the answer. "
+            "Prefer omission or low confidence over guessing.\n\n"
+            f"Allowed fields:\n{headers}\n\n"
             f"Extract evidence-backed answers from transcript chunk {chunk.index}.\n\n"
             f"{chunk.text}"
         )
-        return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        return [{"role": "user", "content": prompt}]
 
     def _validate_observations(
         self,
@@ -245,7 +229,9 @@ class GroqInterviewExtractor:
         expected_keys = {
             "field",
             "value",
+            "question_evidence",
             "evidence",
+            "question_segment_ids",
             "segment_ids",
             "confidence",
         }
@@ -259,11 +245,29 @@ class GroqInterviewExtractor:
                 raise ValueError(f"Unknown workbook field: {field}")
             if not _is_supported_value(item["value"]):
                 raise ValueError(f"Unsupported or blank value for field: {field}")
+            question_evidence = item["question_evidence"]
+            if (
+                not isinstance(question_evidence, str)
+                or not question_evidence.strip()
+            ):
+                raise ValueError(
+                    f"Nonblank question_evidence is required for field: {field}"
+                )
+            if question_evidence.strip().casefold() not in chunk.text.casefold():
+                raise ValueError(
+                    f"question_evidence is not present in the chunk for field: {field}"
+                )
             evidence = item["evidence"]
             if not isinstance(evidence, str) or not evidence.strip():
                 raise ValueError(f"Nonblank evidence is required for field: {field}")
             if evidence.strip().casefold() not in chunk.text.casefold():
                 raise ValueError(f"evidence is not present in the chunk for field: {field}")
+            question_segment_ids = _parse_id_list(
+                item["question_segment_ids"],
+                "question_segment_ids",
+            )
+            if not set(question_segment_ids).issubset(allowed_segment_ids):
+                raise ValueError(f"Invalid question_segment_ids for field: {field}")
             segment_ids = _parse_id_list(item["segment_ids"], "segment_ids")
             if not set(segment_ids).issubset(allowed_segment_ids):
                 raise ValueError(f"Invalid segment_ids for field: {field}")
@@ -274,7 +278,9 @@ class GroqInterviewExtractor:
                 ExtractionObservation(
                     field=field,
                     value=item["value"],
+                    question_evidence=question_evidence.strip(),
                     evidence=evidence.strip(),
+                    question_segment_ids=question_segment_ids,
                     segment_ids=segment_ids,
                     confidence=confidence,
                 )
@@ -288,143 +294,89 @@ class GroqInterviewExtractor:
         """Extract and locally validate all observations from one chunk."""
         return self._request_and_validate(
             messages=self._chunk_messages(chunk),
-            schema_name="interview_chunk_observations",
-            schema=_chunk_schema(self.profile_headers),
             validator=lambda payload: self._validate_observations(payload, chunk),
         )
-
-    @staticmethod
-    def _serialize_observations(
-        observations: tuple[ExtractionObservation, ...],
-    ) -> list[dict]:
-        return [
-            {
-                "observation_id": observation_id,
-                "field": item.field,
-                "value": item.value,
-                "evidence": item.evidence,
-                "segment_ids": list(item.segment_ids),
-                "confidence": item.confidence,
-            }
-            for observation_id, item in enumerate(observations, start=1)
-        ]
-
-    def _consolidation_messages(
-        self,
-        observations: tuple[ExtractionObservation, ...],
-    ) -> list[dict[str, str]]:
-        system = (
-            "Return valid JSON only. Consolidate the supplied validated interview "
-            "observations into at most one answer per field. Remove overlap "
-            "duplicates and combine multi-segment answers when supported. Do not "
-            "introduce a field, fact, evidence excerpt, segment ID, or observation "
-            "ID absent from the input. Omit ambiguous conflicts rather than guess."
-        )
-        user = (
-            "Consolidate these validated observations:\n"
-            + json.dumps(
-                self._serialize_observations(observations),
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
-        return [{"role": "system", "content": system}, {"role": "user", "content": user}]
-
-    def _validate_answers(
-        self,
-        payload,
-        observations: tuple[ExtractionObservation, ...],
-        valid_segment_ids: set[int],
-    ) -> tuple[ConsolidatedAnswer, ...]:
-        if not isinstance(payload, dict) or set(payload) != {"answers"}:
-            raise ValueError("Groq consolidation response must contain only answers")
-        raw_items = payload["answers"]
-        if not isinstance(raw_items, list):
-            raise ValueError("answers must be an array")
-
-        expected_keys = {
-            "field",
-            "value",
-            "evidence",
-            "segment_ids",
-            "supporting_observation_ids",
-            "confidence",
-        }
-        answers: list[ConsolidatedAnswer] = []
-        seen_fields: set[str] = set()
-        for item in raw_items:
-            if not isinstance(item, dict) or set(item) != expected_keys:
-                raise ValueError("Each consolidated answer must match the required schema")
-            field = item["field"]
-            if field in METADATA_HEADERS or field not in self.profile_headers:
-                raise ValueError(f"Unknown workbook field: {field}")
-            if field in seen_fields:
-                raise ValueError(f"Duplicate consolidated field: {field}")
-            if not _is_supported_value(item["value"]):
-                raise ValueError(f"Unsupported or blank value for field: {field}")
-            evidence = item["evidence"]
-            if not isinstance(evidence, str) or not evidence.strip():
-                raise ValueError(f"Nonblank evidence is required for field: {field}")
-            segment_ids = _parse_id_list(item["segment_ids"], "segment_ids")
-            if not set(segment_ids).issubset(valid_segment_ids):
-                raise ValueError(f"Invalid segment_ids for field: {field}")
-            support_ids = _parse_id_list(
-                item["supporting_observation_ids"],
-                "supporting_observation_ids",
-            )
-            if not set(support_ids).issubset(range(1, len(observations) + 1)):
-                raise ValueError(f"Invalid observation reference for field: {field}")
-            supported = tuple(observations[index - 1] for index in support_ids)
-            if any(observation.field != field for observation in supported):
-                raise ValueError(f"Observation field mismatch for: {field}")
-            supported_segments = {
-                segment_id
-                for observation in supported
-                for segment_id in observation.segment_ids
-            }
-            if not set(segment_ids).issubset(supported_segments):
-                raise ValueError(f"Unsupported segment reference for field: {field}")
-            if not any(
-                evidence.strip().casefold() in observation.evidence.casefold()
-                or observation.evidence.casefold() in evidence.strip().casefold()
-                for observation in supported
-            ):
-                raise ValueError(f"Unsupported evidence for field: {field}")
-            confidence = item["confidence"]
-            if confidence not in CONFIDENCE_VALUES:
-                raise ValueError(f"Invalid confidence for field: {field}")
-
-            seen_fields.add(field)
-            answers.append(
-                ConsolidatedAnswer(
-                    field=field,
-                    value=item["value"],
-                    evidence=evidence.strip(),
-                    segment_ids=segment_ids,
-                    supporting_observation_ids=support_ids,
-                    confidence=confidence,
-                )
-            )
-        return tuple(answers)
 
     def consolidate(
         self,
         observations: tuple[ExtractionObservation, ...],
         valid_segment_ids: set[int],
     ) -> tuple[ConsolidatedAnswer, ...]:
-        """Deduplicate observations into one locally validated answer per field."""
-        if not observations:
-            return ()
-        return self._request_and_validate(
-            messages=self._consolidation_messages(observations),
-            schema_name="interview_profile_answers",
-            schema=_consolidation_schema(self.profile_headers),
-            validator=lambda payload: self._validate_answers(
-                payload,
-                observations,
-                valid_segment_ids,
-            ),
-        )
+        """Merge equivalent overlap observations and omit genuine conflicts."""
+        grouped: dict[str, list[tuple[int, ExtractionObservation]]] = {}
+        for observation_id, observation in enumerate(observations, start=1):
+            if not (
+                set(observation.segment_ids).issubset(valid_segment_ids)
+                and set(observation.question_segment_ids).issubset(valid_segment_ids)
+            ):
+                raise ValueError(
+                    f"Invalid consolidated segment for field: {observation.field}"
+                )
+            grouped.setdefault(observation.field, []).append(
+                (observation_id, observation)
+            )
+
+        confidence_rank = {"high": 3, "medium": 2, "low": 1}
+        answers: list[ConsolidatedAnswer] = []
+        for field in self.profile_headers:
+            candidates = grouped.get(field, [])
+            if not candidates:
+                continue
+            normalized_values = {
+                _normalized_value(observation.value)
+                for _observation_id, observation in candidates
+            }
+            if len(normalized_values) > 1:
+                longest = max(normalized_values, key=len)
+                if not all(value in longest for value in normalized_values):
+                    continue
+                candidates = [
+                    item
+                    for item in candidates
+                    if _normalized_value(item[1].value) == longest
+                ]
+
+            chosen_id, chosen = max(
+                candidates,
+                key=lambda item: (
+                    confidence_rank[item[1].confidence],
+                    len(item[1].segment_ids),
+                    len(str(item[1].value)),
+                    -item[0],
+                ),
+            )
+            supporting_ids = tuple(item[0] for item in candidates)
+            segment_ids = tuple(
+                sorted(
+                    {
+                        segment_id
+                        for _observation_id, observation in candidates
+                        for segment_id in observation.segment_ids
+                    }
+                )
+            )
+            question_segment_ids = tuple(
+                sorted(
+                    {
+                        segment_id
+                        for _observation_id, observation in candidates
+                        for segment_id in observation.question_segment_ids
+                    }
+                )
+            )
+            answers.append(
+                ConsolidatedAnswer(
+                    field=field,
+                    value=chosen.value,
+                    question_evidence=chosen.question_evidence,
+                    evidence=chosen.evidence,
+                    question_segment_ids=question_segment_ids,
+                    segment_ids=segment_ids,
+                    supporting_observation_ids=supporting_ids,
+                    confidence=chosen.confidence,
+                )
+            )
+        return tuple(answers)
 
     def extract(
         self,
