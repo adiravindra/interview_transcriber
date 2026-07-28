@@ -124,6 +124,21 @@ class PairRawAnswersTests(unittest.TestCase):
 
         self.assertEqual(tuple(item.key for item in occurrences), ("outer",))
 
+    def test_does_not_detect_an_alias_phrase_mid_sentence_in_candidate_speech(self):
+        rules = (QuestionRule("Age", (r"what\s+age",)),)
+        text = "What is your marital status? At what age did you start working?"
+
+        occurrences = find_question_occurrences((TranscriptSegment(0.0, 1.0, text),), rules)
+
+        self.assertEqual(occurrences, ())
+
+    def test_detects_a_full_prompt_without_terminal_punctuation(self):
+        segments = (
+            TranscriptSegment(0.0, 2.0, "How old are you 42."),
+        )
+
+        self.assertEqual(pair_raw_answers(segments)["Age"], "42.")
+
 
 if __name__ == "__main__":
     unittest.main()

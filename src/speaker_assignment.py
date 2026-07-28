@@ -10,6 +10,12 @@ def _normalise_for_matching(text: str) -> str:
     return text.translate(str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})).replace("\t", " ").replace("\n", " ").replace("\r", " ")
 
 
+def _starts_at_sentence_boundary(text: str, offset: int) -> bool:
+    """Return whether an occurrence starts a segment or a new sentence."""
+    preceding_text = text[:offset].rstrip()
+    return not preceding_text or preceding_text.endswith((".", "?", "!"))
+
+
 def find_question_occurrences(
     segments: tuple[TranscriptSegment, ...],
     rules: tuple[QuestionRule, ...],
@@ -28,6 +34,7 @@ def find_question_occurrences(
             candidates.extend(
                 QuestionOccurrence(key, segment_index, match.start(), match.end())
                 for match in pattern.finditer(text)
+                if _starts_at_sentence_boundary(text, match.start())
             )
         candidates.sort(key=lambda item: (item.start_offset, -(item.end_offset - item.start_offset)))
         accepted: list[QuestionOccurrence] = []

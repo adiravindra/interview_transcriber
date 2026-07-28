@@ -7,16 +7,16 @@ from speaker_assignment import find_question_occurrences
 
 
 def _prompt(phrase: str) -> str:
-    """Match a complete, punctuated spoken prompt with flexible whitespace."""
+    """Match a complete spoken prompt with flexible internal whitespace."""
     escaped = re.escape(phrase).replace(r"\ ", r"\s+")
-    return rf"(?<!\w){escaped}(?=[.?!](?:\s|$))[.?!]+"
+    return rf"(?<!\w){escaped}(?!\w)[.?!]*"
 
 
 # These are deliberately explicit: an answer is emitted only after one of these
 # recorded prompt aliases occurs.  The first alias is the workbook-facing prompt.
 _PROMPTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("__full_name__", ("let's start with your full name, including any middle name", "what is your full name")),
-    ("Age", ("how old are you", "age")),
+    ("Age", ("how old are you", "what age are you")),
     ("__address__", ("what is your address", "home address")),
     ("Location City", ("what city do you live in", "location city")),
     ("Email", ("what is your email", "email address")),
@@ -50,7 +50,7 @@ _PROMPTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Preferred reading material - Comments", ("preferred reading material comments",)),
     ("Most attractive personality traits?", ("most attractive personality traits",)),
     ("Is there anything else you would like to share about yourself?", ("is there anything else you would like to share about yourself",)),
-    ("Marital status", ("marital status",)), ("Since", ("since when",)), ("Length of marriage", ("length of marriage",)),
+    ("Marital status", ("what is your marital status",)), ("Since", ("since when",)), ("Length of marriage", ("length of marriage",)),
     ("Do you have children?", ("do you have children",)), ("Number of children", ("number of children",)),
     ("Names, ages and employment/education status of children", ("names ages and employment education status of children",)),
     ("Custody arrangements", ("custody arrangements",)), ("Number of grandchildren and ages", ("number of grandchildren and ages",)),
@@ -58,7 +58,10 @@ _PROMPTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Type of pet", ("type of pet",)), ("If ''Other'', please specify", ("if other please specify",)),
     ("Do you have any pet allergies?", ("do you have any pet allergies",)), ("Pet allergies - Additional information", ("pet allergies additional information",)),
     ("Highest education level completed", ("highest education level completed",)), ("High school grade", ("high school grade",)),
-    ("Post secondary years", ("post secondary years",)), ("Degree", ("degree",)), ("Major", ("major",)), ("Minor", ("minor",)),
+    ("Post secondary years", ("post secondary years",)),
+    ("Degree", ("what degree did you earn", "what is your degree")),
+    ("Major", ("what was your major", "what is your major")),
+    ("Minor", ("what was your minor", "what is your minor")),
     ("Occupation/job type", ("occupation or job type", "occupation job type")), ("Tell me a few words about your occupation", ("tell me a few words about your occupation",)),
     ("Occupation - Company Name", ("occupation company name", "company name")), ("Income", ("income",)),
     ("Faith/Religion", ("faith or religion", "faith religion")), ("Denomination", ("denomination",)),
