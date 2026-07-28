@@ -307,16 +307,36 @@ def _education_parts(value: str) -> dict[str, str]:
 
 
 def _age_number(value: str) -> int | None:
-    digit = re.match(r"\s*(?:i(?:['’]m|\s+am)\s+)?(\d{1,3})\b", value, re.I)
-    if digit:
-        return int(digit.group(1))
-    words = {
-        "forty-two": 42,
-        "fifty-one": 51,
-        "twelve": 12,
+    first_sentence, separator, _rest = value.strip().partition(".")
+    if not separator and value.strip() != first_sentence:
+        return None
+    phrase = re.sub(r"^i(?:['’]m|\s+am)\s+", "", first_sentence, flags=re.I)
+    phrase = re.sub(r"\s+years?\s+old$", "", phrase, flags=re.I)
+    if not re.fullmatch(r"[a-z]+(?:[- ]+[a-z]+)*|\d{1,3}", phrase, re.I):
+        return None
+    phrase = phrase.lower().replace("-", " ")
+    if phrase.isdigit():
+        number = int(phrase)
+        return number if 0 <= number <= 100 else None
+    units = {
+        "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+        "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+        "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+        "fourteen": 14, "fifteen": 15, "sixteen": 16,
+        "seventeen": 17, "eighteen": 18, "nineteen": 19,
     }
-    spoken = re.match(r"\s*([a-z]+(?:-[a-z]+)?)\b", value, re.I)
-    return words.get(spoken.group(1).lower()) if spoken else None
+    tens = {
+        "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+        "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+    }
+    words = phrase.split()
+    if phrase == "one hundred":
+        return 100
+    if len(words) == 1:
+        return units.get(words[0], tens.get(words[0]))
+    if len(words) == 2 and words[0] in tens and words[1] in units and units[words[1]] < 10:
+        return tens[words[0]] + units[words[1]]
+    return None
 
 
 def _children_parts(value: str) -> dict[str, str | int]:
@@ -350,12 +370,12 @@ def _pet_parts(value: str) -> dict[str, str]:
     lowered = value.lower()
     if (
         lowered.startswith("no")
-        or re.search(r"\b(?:do not|don't)\s+(?:have|own).*\b(?:anymore|now)\b", lowered)
+        or re.match(r"\s*i\s+(?:do not|don't)\s+(?:have|own)\b", lowered)
         or "used to" in lowered and re.search(r"\b(?:do not|don't)\b", lowered)
     ):
         return {"Do you have pets?": "No"}
     explicit_current = (
-        re.match(r"\s*(?:yes|i do)\b", lowered)
+        re.match(r"\s*(?:yes\b|i do(?:[.,]|$))", lowered)
         or re.match(r"\s*(?:an?|one|two)\s+(?:rescue\s+)?(?:dog|cat|tortoise|bird|fish)\b", lowered)
     )
     if not explicit_current:
@@ -385,14 +405,20 @@ def _occupation_parts(value: str) -> dict[str, str]:
 
 def _hsv_answer(value: str) -> dict[str, str]:
     lowered = value.lower()
-    if re.match(r"\s*(?:no|i (?:do not|don't|would not|wouldn't))\b", lowered):
-        return {"Are you accepting of a partner with HSV?": "No"}
-    if re.search(r"\byes\b", lowered) and not re.search(r"\b(maybe|if|but)\b", lowered):
-        return {"Are you accepting of a partner with HSV?": "Yes"}
-    if re.search(r"\b(maybe|if|depends|doctor)\b", lowered):
-        if "doctor" in lowered:
-            return {"MAY be accepting of partner with HSV": "Maybe - wants medical advice first"}
+    if re.search(r"\b(?:doctor|medical advice)\b", lowered):
+        return {"MAY be accepting of partner with HSV": "Maybe - wants medical advice first"}
+    if re.search(r"\b(?:do not know|don't know|not sure|unsure|depends|maybe)\b", lowered):
         return {"MAY be accepting of partner with HSV": _trim_scalar(value)}
+    if re.match(r"\s*no\b", lowered) or re.search(
+        r"\b(?:not\s+(?:open|willing)|would not be open|wouldn't be open|cannot accept|can't accept)\b",
+        lowered,
+    ):
+        return {"Are you accepting of a partner with HSV?": "No"}
+    if re.search(
+        r"\b(?:yes|(?:am|i'm)\s+(?:open|willing)|willing to|open to|do not object|don't object|do not mind|don't mind)\b",
+        lowered,
+    ):
+        return {"Are you accepting of a partner with HSV?": "Yes"}
     return {}
 
 
@@ -447,7 +473,8 @@ def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]
                 mapped[key] = age
         elif key == "Dress size":
             size = _age_number(value)
-            mapped[key] = size if size is not None else _trim_scalar(value)
+            if size is not None:
+                mapped[key] = size
         elif key == "Marital status":
             status = re.match(r"\s*(single|divorced|widowed|married|separated)\b", value, re.I)
             mapped[key] = status.group(1).capitalize() if status else _trim_scalar(value)

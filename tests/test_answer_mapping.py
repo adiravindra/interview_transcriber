@@ -5,6 +5,75 @@ from qa_pairing import map_answers
 
 
 class MapAnswersTests(unittest.TestCase):
+    def test_hsv_intent_classifier_distinguishes_rejection_acceptance_and_uncertainty(self):
+        cases = (
+            ("No, I am not open to that.", "Are you accepting of a partner with HSV?", "No"),
+            ("I would not be open to that.", "Are you accepting of a partner with HSV?", "No"),
+            ("I cannot accept that.", "Are you accepting of a partner with HSV?", "No"),
+            ("Yes, I am open to that.", "Are you accepting of a partner with HSV?", "Yes"),
+            ("I am willing to consider it.", "Are you accepting of a partner with HSV?", "Yes"),
+            ("I do not object.", "Are you accepting of a partner with HSV?", "Yes"),
+            ("I don't mind.", "Are you accepting of a partner with HSV?", "Yes"),
+            ("I do not know enough to decide.", "MAY be accepting of partner with HSV", "I do not know enough to decide"),
+            ("I'm not sure.", "MAY be accepting of partner with HSV", "I'm not sure"),
+            ("I need medical advice from a doctor first.", "MAY be accepting of partner with HSV", "Maybe - wants medical advice first"),
+            ("It depends, maybe.", "MAY be accepting of partner with HSV", "It depends, maybe"),
+        )
+        for answer, header, expected in cases:
+            with self.subTest(answer=answer):
+                mapped = map_answers(
+                    (TranscriptSegment(0, 2, f"Would you be open to a partner who has HSV? {answer}"),)
+                )
+                self.assertEqual(mapped.get(header), expected)
+                other = (
+                    "MAY be accepting of partner with HSV"
+                    if header == "Are you accepting of a partner with HSV?"
+                    else "Are you accepting of a partner with HSV?"
+                )
+                self.assertNotIn(other, mapped)
+
+    def test_pet_explicit_negatives_precede_i_do_affirmative(self):
+        negatives = (
+            "I do not have any pets.",
+            "I don't have pets.",
+            "No pets.",
+            "I used to have a dog, but I do not anymore.",
+        )
+        for answer in negatives:
+            with self.subTest(answer=answer):
+                mapped = map_answers(
+                    (TranscriptSegment(0, 2, f"Do you have pets? {answer}"),)
+                )
+                self.assertEqual(mapped.get("Do you have pets?"), "No")
+
+    def test_spoken_number_parser_accepts_only_complete_zero_to_one_hundred_answers(self):
+        positives = (
+            ("How old are you? Zero.", "Age", 0),
+            ("How old are you? Nineteen.", "Age", 19),
+            ("How old are you? Twenty-seven.", "Age", 27),
+            ("How old are you? Eighty four years old.", "Age", 84),
+            ("How old are you? I am one hundred years old.", "Age", 100),
+            ("And your dress size for our records? Thirty-two.", "Dress size", 32),
+        )
+        for excerpt, header, expected in positives:
+            with self.subTest(excerpt=excerpt):
+                self.assertEqual(
+                    map_answers((TranscriptSegment(0, 2, excerpt),)).get(header),
+                    expected,
+                )
+        negatives = (
+            "How old are you? I have fifty reasons not to answer.",
+            "How old are you? Twenty-seven and feeling younger every day.",
+            "And your dress size for our records? Around twelve, depending on the brand.",
+            "How old are you? One hundred and one.",
+        )
+        for excerpt in negatives:
+            with self.subTest(excerpt=excerpt):
+                self.assertNotIn(
+                    "Dress size" if "dress size" in excerpt.lower() else "Age",
+                    map_answers((TranscriptSegment(0, 2, excerpt),)),
+                )
+
     def test_supplied_real_prompt_alias_and_normalizer_matrix(self):
         cases = (
             ("email", "What's the best email to reach you on? Daniel.fernandis at example.com. And a cell number? 587-555-0134.", "Email", "Daniel.fernandis at example.com."),
@@ -18,21 +87,28 @@ class MapAnswersTests(unittest.TestCase):
             ("weight", "Roughly, what do you weigh? 78 kilos. How would you describe your build? Average.", "Weight", "78 kilos"),
             ("build", "How would you describe your build? Average, I'd like to say athletic, but I'd be lying. Hair color. Black.", "Body type/build", "Average, I'd like to say athletic, but I'd be lying"),
             ("physical trait", "What do people usually notice first about you? My laugh, I think. People say it's loud. Do you smoke or drink? Non-smoker.", "Member's most attractive physical traits", "My laugh, I think. People say it's loud."),
+            ("hair colour direct", "Honesty is good, hair color. Black with some gray coming in at the sides. Eye color. Brown.", "Hair colour", "Black with some gray coming in at the sides"),
+            ("eye colour direct", "Eye color. Brown. What do people usually notice first about you? My laugh, I think.", "Eye colour", "Brown"),
             ("interest", "Which areas interest you? Music, travel, and food. Anything to do with cooking, really. What hobbies do you actually do? I hike.", "Interest area", "Music, travel, and food. Anything to do with cooking, really."),
             ("hobbies", "What hobbies do you actually do? I hike, I cook a lot, and I play guitar badly. Do you follow live sports? Hockey.", "Activities/hobbies I enjoy", "I hike, I cook a lot, and I play guitar badly."),
             ("sports", "Do you follow live sports? Hockey, flame season tickets, though I share them with my brother. Do you enjoy traveling? Very much.", "Live sports", "Hockey, flame season tickets, though I share them with my brother"),
+            ("travel direct", "Do you enjoy traveling? Very much. I've been to Japan and Italy. Portugal is next on my list. Favorite food or restaurant type? Thai and Italian.", "Enjoy travel?", "Very much. I've been to Japan and Italy. Portugal is next on my list."),
             ("food", "Favorite food or restaurant type? Thai and Italian. I'm vegetarian, so I look for places that take that seriously. Favorite music? Jazz.", "Favorite type of food/restaurant", "Thai and Italian. I'm vegetarian, so I look for places that take that seriously."),
             ("music", "Favorite music? Jazz and old rock. I go to live shows whenever I can. Do you read? Biographies mostly.", "Favorite type of music", "Jazz and old rock. I go to live shows whenever I can."),
             ("reading", "Do you read? Biographies mostly. About a book a month. What would you say are your best personality traits? Patient.", "Preferred reading material", "Biographies mostly. About a book a month."),
             ("self traits", "What would you say are your best personality traits? Patient, loyal. Anything else you'd want to match to know about you? I volunteer.", "Most attractive personality traits?", "Patient, loyal."),
+            ("self share direct", "Anything else you'd want to match to know about you? I volunteer at a food bank two Saturdays a month. It matters to me. That's lovely, and it goes in your profile. Now, some personal history. What's your marital status? Divorced since March 2019.", "Is there anything else you would like to share about yourself?", "I volunteer at a food bank two Saturdays a month. It matters to me."),
             ("marital", "What's your marital status? Divorced since March 2019. How long was the marriage? 11 years.", "Marital status", "Divorced"),
             ("marriage length", "How long was the marriage? 11 years. Do you have children? Two.", "Length of marriage", "11 years"),
             ("children", "Do you have children? Two. Meyer is 14 in grade 9. What's the custody arrangement? Shared.", "Number of children", 2),
+            ("child details direct", "Do you have children? Two. Meyer is 14 in grade 9. Ariane is 19 at the University of Calgary. What's the custody arrangement? Shared, Meyer is with me alternate weekends.", "Names, ages and employment/education status of children", "Meyer is 14 in grade 9. Ariane is 19 at the University of Calgary."),
             ("custody", "What's the custody arrangement? Shared, Meyer is with me alternate weekends and half the holidays. Do you want more children? No.", "Custody arrangements", "Shared, Meyer is with me alternate weekends and half the holidays."),
             ("pets", "Any pets? A rescue dog, Bruno. Any pet allergies? Cats, mildly.", "Type of pet", "Dog"),
             ("allergies", "Any pet allergies? Cats, mildly. I can be around them. What's your highest completed education? Bachelor of Science.", "Do you have any pet allergies?", "Cats, mildly. I can be around them."),
             ("education", "What's your highest completed education? Bachelor of Science. Computer science major, mathematics minor. And your work? I'm a software engineer.", "Degree", "Bachelor of Science"),
+            ("education sequence direct", "What's your highest completed education? Bachelor of Science. Computer science major, mathematics minor. And your work? I'm a software engineer. I build web systems for banks. I work at Nova Systems. May I ask about income range? This stays private. Between 80 and 100,000.", "Highest education level completed", "Bachelor of Science. Computer science major, mathematics minor."),
             ("occupation", "And your work? I'm a software engineer. I build web systems for banks. May I ask about income range? This stays private. Between 80 and 100,000.", "Occupation/job type", "Software engineer"),
+            ("nova occupation sequence direct", "And your work? I'm a software engineer. I build web systems for banks. I work at Nova Systems. May I ask about income range? This stays private. Between 80 and 100,000.", "Occupation/job type", "Software engineer"),
             ("income", "May I ask about income range? This stays private. Between 80 and 100,000. Do you follow a face? Catholic.", "Income", "Between 80 and 100,000"),
             ("faith", "Do you follow a face? Catholic, I go to Mass most Sundays, but I'm not strict about it. Any criminal record? One speeding ticket.", "Faith/Religion", "Catholic, I go to Mass most Sundays, but I'm not strict about it"),
             ("criminal", "Any criminal record? One speeding ticket in 2011, nothing else. And how did you hear about Camelot introductions? A friend.", "Criminal record", "One speeding ticket in 2011, nothing else"),
@@ -53,13 +129,16 @@ class MapAnswersTests(unittest.TestCase):
             ("home phone", "Do you have a home landline? I do 204-555-0172, but nobody uses it except my mother. And a mobile? 204-555-0488.", "Res. Phone", "(204) 555-0172"),
             ("dress", "And your dress size for our records? Twelve. How would you describe your build? Curvy.", "Dress size", 12),
             ("other hobby", "Anything not on our standard list? Beekeeping. I have two hives at the back of the garden. Do you follow live sports? Not really.", "Other activities/hobbies", "Beekeeping. I have two hives at the back of the garden."),
+            ("food comment direct", "Favorite food or restaurant type? Mediterranean. Anything grilled, anything with lemon. Anything to add there? I have a shellfish allergy. It's mild, but restaurants should know. That goes in bold, favorite music. Classical and old Yugoslav folk.", "Favorite food/restaurants - Comments", "I have a shellfish allergy. It's mild, but restaurants should know."),
             ("grandchildren", "Any grandchildren? Two. A boy of four and a girl who is nearly two. Do you want more children of your own? Absolutely not.", "Number of grandchildren and ages", "Two: boy age 4; girl nearly 2"),
             ("school grade", "Now, education. Which grade did you finish in secondary school? The Croatian equivalent of grade 12. And how many years of study after that? Five.", "High school grade", "The Croatian equivalent of grade 12"),
             ("post secondary", "And how many years of study after that? Five. It was a combined program. What did you come out with? A master of fine arts.", "Post secondary years", "Five. It was a combined program."),
             ("degree major minor", "What did you come out with? A master of fine arts. Ceramics major, art history minor. And your work now? I teach ceramics.", "Minor", "Art history"),
+            ("denomination direct", "Any denomination. Note to add. Roman Catholic. I go at Christmas and Easter and I light candles when I worry. That's honest and it's how most people actually are. Any criminal record? None.", "Denomination", "Roman Catholic. I go at Christmas and Easter and I light candles when I worry."),
             ("artist occupation", "And your work now? I teach ceramics at the community college and I sell my own pieces. May I ask your income range? It stays private to us. Between 50 and 65,000.", "Occupation/job type", "Ceramics instructor and artist"),
             ("physical preference", "Any physical traits you're drawn to? Good posture. Kind eyes. What personality traits matter most? Curious.", "Preferred physical traits in partner", "Good posture. Kind eyes."),
             ("activity comment", "Which activities would you want him to enjoy? Cooking, concerts. Anything to add on activities? He doesn't need to make pottery. Fair, which relationship backgrounds are acceptable? Divorced.", "Preferred activities - Comments", "He doesn't need to make pottery."),
+            ("occupation comment direct", "Any occupations you'd rule out? None at all. Anything to add there? I'd prefer someone who is either retired or close to it. I want a person with time. That's a very useful filter. Would you be open to a partner who has HSV? Yes, at my age, people come with histories.", "Following occupation are acceptable - Comments", "I'd prefer someone who is either retired or close to it. I want a person with time."),
             ("hsv yes", "Would you be open to a partner who has HSV? Yes, at my age, people come with histories. How far would you travel to meet someone? 80 kilometers.", "Are you accepting of a partner with HSV?", "Yes"),
         )
         for name, excerpt, header, expected in cases:
