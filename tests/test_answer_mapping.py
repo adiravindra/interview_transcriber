@@ -1,0 +1,114 @@
+import unittest
+
+from models import TranscriptSegment
+from qa_pairing import map_answers
+
+
+class MapAnswersTests(unittest.TestCase):
+    def test_splits_full_name_without_inventing_missing_parts(self):
+        answers = map_answers(
+            (TranscriptSegment(0, 4, "Can you give me your full name? Daniel Robert Fernandez."),)
+        )
+
+        self.assertEqual(answers["First Name"], "Daniel")
+        self.assertEqual(answers["Middle Name"], "Robert")
+        self.assertEqual(answers["Last Name"], "Fernandez")
+
+    def test_expands_city_region_country_from_a_clear_location_answer(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    4,
+                    "Which city do you live in? Calgary, Alberta, Canada.",
+                ),
+            )
+        )
+
+        self.assertEqual(answers["Location City"], "Calgary")
+        self.assertEqual(answers["Location State/County/Province"], "Alberta")
+        self.assertEqual(answers["Location Country"], "Canada")
+
+    def test_expands_a_complete_street_address(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    8,
+                    "What's your street address? 1420 Wellington Crescent. "
+                    "Is there a unit or apartment number? Unit six. "
+                    "Postal code? R3M 0A4.",
+                ),
+            )
+        )
+
+        self.assertEqual(answers["Location Street Address"], "1420 Wellington Crescent")
+        self.assertEqual(answers["Location Suite/Apt #"], "Unit 6")
+        self.assertEqual(answers["Location Postal/Zip code"], "R3M 0A4")
+
+    def test_records_maybe_hsv_separately_from_yes(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    6,
+                    "Would you be open to a partner who does? "
+                    "I'd want to talk to a doctor first, so maybe.",
+                ),
+            )
+        )
+
+        self.assertEqual(
+            answers["MAY be accepting of partner with HSV"],
+            "Maybe - wants medical advice first",
+        )
+        self.assertNotIn("Are you accepting of a partner with HSV?", answers)
+
+    def test_does_not_create_a_business_phone_without_a_number(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    6,
+                    "Do you have a work number? I do, but please don't call it.",
+                ),
+            )
+        )
+
+        self.assertNotIn("Bus. phone (do NOT call)", answers)
+
+    def test_keeps_preferred_age_range_and_explicit_younger_older_description(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    5,
+                    "Preferred age in partner? 35 to 45, up to five years younger or five years older.",
+                ),
+            )
+        )
+
+        self.assertEqual(answers["Preferred age in partner"], "35 to 45, up to five years younger or five years older")
+        self.assertEqual(
+            answers["Preferred age in partner (- years younger to + years older)"],
+            "five years younger or five years older",
+        )
+
+    def test_expands_education_only_when_degree_major_and_minor_are_spoken(self):
+        answers = map_answers(
+            (
+                TranscriptSegment(
+                    0,
+                    5,
+                    "Highest education level completed? Bachelor of Science degree in Biology, minor in Chemistry.",
+                ),
+            )
+        )
+
+        self.assertEqual(answers["Degree"], "Bachelor of Science degree")
+        self.assertEqual(answers["Major"], "Biology")
+        self.assertEqual(answers["Minor"], "Chemistry")
+
+
+if __name__ == "__main__":
+    unittest.main()

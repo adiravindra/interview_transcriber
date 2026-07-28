@@ -15,14 +15,17 @@ def _prompt(phrase: str) -> str:
 # These are deliberately explicit: an answer is emitted only after one of these
 # recorded prompt aliases occurs.  The first alias is the workbook-facing prompt.
 _PROMPTS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("__full_name__", ("let's start with your full name, including any middle name", "what is your full name")),
+    ("__full_name__", ("let's start with your full name, including any middle name", "what is your full name", "can you give me your full name")),
     ("Age", ("how old are you", "what age are you")),
     ("__address__", ("what is your address", "home address")),
-    ("Location City", ("what city do you live in", "location city")),
+    ("Location Street Address", ("what's your street address", "what is your street address")),
+    ("Location Suite/Apt #", ("is there a unit or apartment number", "unit or apartment number")),
+    ("Location Postal/Zip code", ("postal code", "zip code")),
+    ("Location City", ("what city do you live in", "which city do you live in", "location city")),
     ("Email", ("what is your email", "email address")),
     ("Res. Phone", ("residential phone", "home phone")),
     ("Cell phone", ("cell phone", "mobile phone")),
-    ("Bus. phone (do NOT call)", ("business phone", "work phone")),
+    ("Bus. phone (do NOT call)", ("business phone", "work phone", "work number")),
     ("Call until", ("call until", "best time to call")),
     ("Live in", ("who do you live with", "live in")),
     ("Accommodation - You:", ("what is your accommodation", "accommodation")),
@@ -80,6 +83,7 @@ _PROMPTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Accept partner with the following pets", ("accept partner with the following pets",)), ("Faith/religion/denomination preferences", ("faith religion denomination preferences",)),
     ("Following occupations are acceptable", ("following occupations are acceptable",)), ("Following occupation are acceptable - Comments", ("following occupation are acceptable comments",)),
     ("Are you accepting of a partner with HSV?", ("are you accepting of a partner with hsv",)), ("MAY be accepting of partner with HSV", ("may be accepting of partner with hsv",)),
+    ("__hsv_acceptance__", ("would you be open to a partner who does",)),
     ("What type of relationship are you looking for?", ("what type of relationship are you looking for",)),
 )
 
@@ -144,3 +148,127 @@ def pair_raw_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str]:
         if occurrence.key != _FOLLOW_UP_KEY:
             preceding_key = occurrence.key
     return answers
+
+
+def _trim_scalar(value: str) -> str:
+    """Remove terminal punctuation only from short, single-cell values."""
+    value = value.strip()
+    if len(value) <= 80 and value.count(".") <= 1 and value.count("!") == 0 and value.count("?") == 0:
+        return value.rstrip(". ")
+    return value
+
+
+def split_full_name(value: str) -> dict[str, str]:
+    """Map two or three clear name tokens; otherwise keep the whole value as First Name."""
+    tokens = _trim_scalar(value).split()
+    if len(tokens) == 2 and all(token.replace("-", "").isalpha() for token in tokens):
+        return {"First Name": tokens[0], "Last Name": tokens[1]}
+    if len(tokens) == 3 and all(token.replace("-", "").isalpha() for token in tokens):
+        return {"First Name": tokens[0], "Middle Name": tokens[1], "Last Name": tokens[2]}
+    return {"First Name": _trim_scalar(value)}
+
+
+def split_location(value: str) -> dict[str, str]:
+    """Split exactly three comma-separated city/region/country parts."""
+    parts = [_trim_scalar(part) for part in value.split(",")]
+    if len(parts) != 3 or not all(parts):
+        return {}
+    return {
+        "Location City": parts[0],
+        "Location State/County/Province": parts[1],
+        "Location Country": parts[2],
+    }
+
+
+def normalize_phone(value: str) -> str | None:
+    """Return a formatted phone only when at least ten digits are present."""
+    digits = "".join(re.findall(r"\d", value))
+    if len(digits) < 10:
+        return None
+    digits = digits[-10:]
+    return f"({digits[:3]}) {digits[3:6]}-{digits[6:]}"
+
+
+def _numbered_unit(value: str) -> str:
+    """Normalize only an explicitly spoken unit number word."""
+    words = {
+        "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+        "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+    }
+    match = re.fullmatch(r"\s*(unit|apt(?:artment)?|suite)\s+([\w-]+)\s*[.]?\s*", value, re.I)
+    if not match:
+        return _trim_scalar(value)
+    number = words.get(match.group(2).lower(), match.group(2))
+    return f"Unit {number}"
+
+
+def _education_parts(value: str) -> dict[str, str]:
+    result: dict[str, str] = {}
+    degree = re.search(r"\b([A-Za-z.' ]+(?:degree|diploma|certificate))\b", value, re.I)
+    major = re.search(r"\b(?:major(?:ed)?\s+in|degree\s+in)\s+([^,.;]+)", value, re.I)
+    minor = re.search(r"\bminor(?:ed)?\s+in\s+([^,.;]+)", value, re.I)
+    if degree:
+        result["Degree"] = _trim_scalar(degree.group(1))
+    if major:
+        result["Major"] = _trim_scalar(major.group(1))
+    if minor:
+        result["Minor"] = _trim_scalar(minor.group(1))
+    return result
+
+
+def _hsv_answer(value: str) -> dict[str, str]:
+    lowered = value.lower()
+    if re.search(r"\byes\b", lowered) and not re.search(r"\b(maybe|if|but)\b", lowered):
+        return {"Are you accepting of a partner with HSV?": "Yes"}
+    if re.search(r"\b(maybe|if|depends|doctor)\b", lowered):
+        if "doctor" in lowered:
+            return {"MAY be accepting of partner with HSV": "Maybe - wants medical advice first"}
+        return {"MAY be accepting of partner with HSV": _trim_scalar(value)}
+    return {}
+
+
+def _preferred_age_description(value: str) -> str | None:
+    """Return an explicitly spoken younger/older clause, without calculating one."""
+    match = re.search(r"(?:up to\s+)?([^,.]+?years?\s+younger\s+(?:or|to)\s+[^,.]+?years?\s+older)", value, re.I)
+    return _trim_scalar(match.group(1)) if match else None
+
+
+def map_answers(segments: tuple[TranscriptSegment, ...]) -> dict[str, str | int]:
+    """Return conservative values keyed by validated workbook headers."""
+    raw_answers = pair_raw_answers(segments)
+    mapped: dict[str, str | int] = {}
+    phone_fields = {"Res. Phone", "Cell phone", "Bus. phone (do NOT call)"}
+
+    for key, value in raw_answers.items():
+        if key == "__full_name__":
+            mapped.update(split_full_name(value))
+        elif key == "Location City":
+            mapped.update(split_location(value) or {key: _trim_scalar(value)})
+        elif key == "Location Suite/Apt #":
+            mapped[key] = _numbered_unit(value)
+        elif key in phone_fields:
+            phone = normalize_phone(value)
+            if phone:
+                mapped[key] = phone
+        elif key == "Age":
+            match = re.fullmatch(r"\s*(\d{1,3})\s*[.]?\s*", value)
+            if match:
+                mapped[key] = int(match.group(1))
+        elif key == "Distance willing to travel":
+            mapped[key] = _trim_scalar(value)
+            kilometers = re.search(r"\b(\d+)\s*(?:km|kilomet(?:er|re)s?)\b", value, re.I)
+            if kilometers:
+                mapped["Number of km?"] = int(kilometers.group(1))
+        elif key == "Preferred age in partner":
+            mapped[key] = _trim_scalar(value)
+            description = _preferred_age_description(value)
+            if description:
+                mapped["Preferred age in partner (- years younger to + years older)"] = description
+        elif key in {"Are you accepting of a partner with HSV?", "MAY be accepting of partner with HSV", "__hsv_acceptance__"}:
+            mapped.update(_hsv_answer(value))
+        elif key == "Highest education level completed":
+            mapped[key] = _trim_scalar(value)
+            mapped.update(_education_parts(value))
+        elif not key.startswith("__"):
+            mapped[key] = _trim_scalar(value)
+    return mapped
