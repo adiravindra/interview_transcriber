@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from cuda_runtime import configure_windows_cuda_runtime
 from models import TranscriptSegment
 
 
@@ -16,6 +17,7 @@ class WhisperTranscriber:
         model=None,
         model_factory=None,
         compute_types_provider=None,
+        cuda_runtime_configurer=configure_windows_cuda_runtime,
     ):
         self._model = model
         self._model_name = model_name
@@ -23,6 +25,7 @@ class WhisperTranscriber:
         self._compute_type = compute_type
         self._model_factory = model_factory
         self._compute_types_provider = compute_types_provider
+        self._cuda_runtime_configurer = cuda_runtime_configurer
         self._resolved_compute_type = compute_type if model is not None else None
 
     @property
@@ -67,6 +70,10 @@ class WhisperTranscriber:
 
     def _get_model(self):
         if self._model is None:
+            if self._device.casefold().startswith("cuda"):
+                self._cuda_runtime_configurer()
+            self._resolved_compute_type = self._resolve_compute_type()
+
             if self._model_factory is None:
                 from faster_whisper import WhisperModel
 
@@ -74,7 +81,6 @@ class WhisperTranscriber:
             else:
                 model_factory = self._model_factory
 
-            self._resolved_compute_type = self._resolve_compute_type()
             self._model = model_factory(
                 self._model_name,
                 device=self._device,
@@ -89,6 +95,7 @@ class WhisperTranscriber:
             language="en",
             vad_filter=True,
             beam_size=5,
+            condition_on_previous_text=False,
         )
         return tuple(
             TranscriptSegment(item.start, item.end, text)

@@ -38,12 +38,16 @@ class WhisperTranscriberTests(unittest.TestCase):
         calls = []
 
         def factory(model_name, **kwargs):
-            calls.append((model_name, kwargs))
+            calls.append(("factory", model_name, kwargs))
             return FakeModel()
 
         transcriber = WhisperTranscriber(
             model_factory=factory,
-            compute_types_provider=lambda _device: {"float16", "int8_float16", "int8"},
+            cuda_runtime_configurer=lambda: calls.append(("runtime",)),
+            compute_types_provider=lambda _device: (
+                calls.append(("provider",))
+                or {"float16", "int8_float16", "int8"}
+            ),
         )
 
         transcriber.transcribe(Path("interview.mp3"))
@@ -51,7 +55,10 @@ class WhisperTranscriberTests(unittest.TestCase):
         self.assertEqual(
             calls,
             [
+                ("runtime",),
+                ("provider",),
                 (
+                    "factory",
                     "distil-large-v3",
                     {"device": "cuda", "compute_type": "int8_float16"},
                 )
@@ -68,6 +75,7 @@ class WhisperTranscriberTests(unittest.TestCase):
 
         transcriber = WhisperTranscriber(
             model_factory=factory,
+            cuda_runtime_configurer=lambda: None,
             compute_types_provider=lambda _device: {"int8", "float32"},
         )
 
@@ -82,6 +90,7 @@ class WhisperTranscriberTests(unittest.TestCase):
 
         transcriber = WhisperTranscriber(
             model_factory=factory,
+            cuda_runtime_configurer=lambda: None,
             compute_types_provider=lambda _device: set(),
         )
 
@@ -103,6 +112,7 @@ class WhisperTranscriberTests(unittest.TestCase):
             device="cpu",
             compute_type="int8",
             model_factory=factory,
+            cuda_runtime_configurer=lambda: provider(),
             compute_types_provider=provider,
         )
 
@@ -126,7 +136,12 @@ class WhisperTranscriberTests(unittest.TestCase):
         self.assertEqual(model.path, "interview.mp3")
         self.assertEqual(
             model.options,
-            {"language": "en", "vad_filter": True, "beam_size": 5},
+            {
+                "language": "en",
+                "vad_filter": True,
+                "beam_size": 5,
+                "condition_on_previous_text": False,
+            },
         )
 
 
