@@ -1,7 +1,8 @@
 import unittest
 
-from models import TranscriptSegment
+from models import QuestionRule, TranscriptSegment
 from qa_pairing import pair_raw_answers
+from speaker_assignment import find_question_occurrences
 
 
 class PairRawAnswersTests(unittest.TestCase):
@@ -79,6 +80,49 @@ class PairRawAnswersTests(unittest.TestCase):
         answers = pair_raw_answers(segments)
 
         self.assertEqual(answers["Enjoy travel?"], "Enormously.")
+
+    def test_does_not_detect_age_inside_candidate_word_marriage(self):
+        segments = (
+            TranscriptSegment(0.0, 3.0, "What is your marital status? My marriage is happy."),
+        )
+
+        answers = pair_raw_answers(segments)
+
+        self.assertEqual(answers["Marital status"], "My marriage is happy.")
+        self.assertNotIn("Age", answers)
+
+    def test_normalizes_curly_apostrophes_and_whitespace_without_moving_offsets(self):
+        text = "What’s\tyour  name? Answer"
+        rules = (QuestionRule("name", (r"What's\s+your\s+name\?",)),)
+
+        occurrences = find_question_occurrences((TranscriptSegment(0.0, 1.0, text),), rules)
+
+        self.assertEqual(len(occurrences), 1)
+        self.assertEqual((occurrences[0].start_offset, occurrences[0].end_offset), (0, 18))
+
+    def test_selects_the_longest_prompt_when_aliases_start_together(self):
+        rules = (
+            QuestionRule("short", (r"favorite food",)),
+            QuestionRule("long", (r"favorite food or restaurant type",)),
+        )
+
+        occurrences = find_question_occurrences(
+            (TranscriptSegment(0.0, 1.0, "Favorite food or restaurant type?"),), rules
+        )
+
+        self.assertEqual(tuple(item.key for item in occurrences), ("long",))
+
+    def test_rejects_overlapping_prompt_matches(self):
+        rules = (
+            QuestionRule("outer", (r"abcdef",)),
+            QuestionRule("inner", (r"bcde",)),
+        )
+
+        occurrences = find_question_occurrences(
+            (TranscriptSegment(0.0, 1.0, "abcdef"),), rules
+        )
+
+        self.assertEqual(tuple(item.key for item in occurrences), ("outer",))
 
 
 if __name__ == "__main__":

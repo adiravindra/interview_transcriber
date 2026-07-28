@@ -7,8 +7,9 @@ from speaker_assignment import find_question_occurrences
 
 
 def _prompt(phrase: str) -> str:
-    """Match a spoken prompt with flexible internal whitespace."""
-    return re.escape(phrase).replace(r"\ ", r"\s+") + r"[.?!]*"
+    """Match a complete, punctuated spoken prompt with flexible whitespace."""
+    escaped = re.escape(phrase).replace(r"\ ", r"\s+")
+    return rf"(?<!\w){escaped}(?=[.?!](?:\s|$))[.?!]+"
 
 
 # These are deliberately explicit: an answer is emitted only after one of these
