@@ -15,20 +15,6 @@ class TranscriptSegment:
 
 
 @dataclass(frozen=True, slots=True)
-class QuestionRule:
-    key: str
-    patterns: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class QuestionOccurrence:
-    key: str
-    segment_index: int
-    start_offset: int
-    end_offset: int
-
-
-@dataclass(frozen=True, slots=True)
 class InterviewRecord:
     source_audio: str
     answers: Mapping[str, CellValue]

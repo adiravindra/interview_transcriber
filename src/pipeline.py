@@ -1,14 +1,16 @@
-"""Coordinate deterministic transcription, mapping, transcript, and workbook output."""
+"""Coordinate transcription, Groq extraction, audit artifacts, and workbook output."""
 
 from __future__ import annotations
 
 import os
+import json
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from excel_exporter import resolve_interview_id, upsert_interview
 from models import InterviewRecord, TranscriptSegment
-from qa_pairing import map_answers
+from transcript_chunker import chunk_transcript
 
 
 SUPPORTED_AUDIO_EXTENSIONS = frozenset({".mp3", ".wav", ".m4a", ".mp4", ".flac"})
@@ -53,9 +55,9 @@ def render_transcript(segments: tuple[TranscriptSegment, ...]) -> str:
     )
 
 
-def _write_transcript_atomically(transcript_path: Path, text: str) -> None:
-    """Replace one transcript only after its complete temporary file is written."""
-    transcript_path.parent.mkdir(parents=True, exist_ok=True)
+def _write_text_atomically(output_path: Path, text: str) -> None:
+    """Replace a UTF-8 artifact only after its temporary file is complete."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path: Path | None = None
     replaced = False
     try:
@@ -63,31 +65,115 @@ def _write_transcript_atomically(transcript_path: Path, text: str) -> None:
             mode="w",
             encoding="utf-8",
             delete=False,
-            dir=transcript_path.parent,
+            dir=output_path.parent,
             suffix=".tmp",
         ) as temporary:
             temporary.write(text)
             temporary_path = Path(temporary.name)
-        os.replace(temporary_path, transcript_path)
+        os.replace(temporary_path, output_path)
         replaced = True
     finally:
         if temporary_path is not None and not replaced and temporary_path.exists():
             temporary_path.unlink()
 
 
-def run_pipeline(input_path, workbook_path, template_path, transcript_dir, transcribe) -> tuple[int, ...]:
-    """Transcribe serial inputs and upsert one stable workbook row per source file."""
+def _write_json_atomically(output_path: Path, payload: dict) -> None:
+    _write_text_atomically(
+        output_path,
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+    )
+
+
+def _chunk_audit_payload(source_audio, model_name, chunks, chunk_results) -> dict:
+    observation_id = 0
+    chunk_payloads: list[dict] = []
+    for chunk, observations in zip(chunks, chunk_results, strict=True):
+        serialized_observations = []
+        for observation in observations:
+            observation_id += 1
+            serialized_observations.append(
+                {"observation_id": observation_id, **asdict(observation)}
+            )
+        chunk_payloads.append(
+            {
+                "chunk_index": chunk.index,
+                "segment_ids": list(chunk.segment_ids),
+                "text": chunk.text,
+                "observations": serialized_observations,
+            }
+        )
+    return {
+        "source_audio": source_audio,
+        "model": model_name,
+        "chunks": chunk_payloads,
+    }
+
+
+def _profile_audit_payload(source_audio, model_name, answers) -> dict:
+    return {
+        "source_audio": source_audio,
+        "model": model_name,
+        "answers": [asdict(answer) for answer in answers],
+    }
+
+
+def run_pipeline(
+    input_path,
+    workbook_path,
+    template_path,
+    transcript_dir,
+    transcribe,
+    extractor,
+    *,
+    chunk_characters: int = 8000,
+    chunk_overlap: int = 2,
+) -> tuple[int, ...]:
+    """Transcribe, extract, audit, and upsert serial interview inputs."""
     workbook_path = Path(workbook_path)
     template_path = Path(template_path)
     transcript_dir = Path(transcript_dir)
     processed_ids: list[int] = []
 
     for audio_path in discover_audio_files(Path(input_path)):
+        interview_id = resolve_interview_id(
+            template_path,
+            workbook_path,
+            audio_path.name,
+        )
         segments = tuple(transcribe(audio_path))
-        record = InterviewRecord(audio_path.name, map_answers(segments))
-        interview_id = resolve_interview_id(template_path, workbook_path, record.source_audio)
-        transcript_path = transcript_dir / f"interview_{interview_id:06d}_transcript.txt"
-        _write_transcript_atomically(transcript_path, render_transcript(segments))
+        artifact_stem = transcript_dir / f"interview_{interview_id:06d}"
+        transcript_path = artifact_stem.with_name(
+            artifact_stem.name + "_transcript.txt"
+        )
+        chunks_path = artifact_stem.with_name(
+            artifact_stem.name + "_extraction_chunks.json"
+        )
+        profile_path = artifact_stem.with_name(artifact_stem.name + "_profile.json")
+
+        _write_text_atomically(transcript_path, render_transcript(segments))
+        chunks = chunk_transcript(
+            segments,
+            max_characters=chunk_characters,
+            overlap_segments=chunk_overlap,
+        )
+        chunk_results, answers = extractor.extract(chunks)
+        _write_json_atomically(
+            chunks_path,
+            _chunk_audit_payload(
+                audio_path.name,
+                extractor.model_name,
+                chunks,
+                chunk_results,
+            ),
+        )
+        _write_json_atomically(
+            profile_path,
+            _profile_audit_payload(audio_path.name, extractor.model_name, answers),
+        )
+        record = InterviewRecord(
+            audio_path.name,
+            extractor.answers_to_mapping(answers),
+        )
         upserted_id = upsert_interview(
             template_path, workbook_path, record, transcript_path
         )

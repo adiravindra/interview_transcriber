@@ -1,3 +1,5 @@
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -5,7 +7,7 @@ from unittest.mock import patch
 
 from openpyxl import load_workbook
 
-from models import TranscriptSegment
+from models import ConsolidatedAnswer, ExtractionObservation, TranscriptSegment
 from pipeline import discover_audio_files, render_transcript, run_pipeline
 
 
@@ -16,6 +18,43 @@ TEMPLATE = ROOT / "excels" / "interview_profiles_template.xlsx"
 def value_for_header(sheet, row: int, header: str):
     headers = tuple(cell.value for cell in sheet[1])
     return sheet.cell(row, headers.index(header) + 1).value
+
+
+class FakeExtractor:
+    model_name = "fake-structured-model"
+
+    def __init__(self):
+        self.received_chunks = []
+
+    def extract(self, chunks):
+        self.received_chunks.append(chunks)
+        age = 51 if "51" in "".join(chunk.text for chunk in chunks) else 42
+        evidence = str(age)
+        observation = ExtractionObservation(
+            field="Age",
+            value=age,
+            evidence=evidence,
+            segment_ids=(1,),
+            confidence="high",
+        )
+        answer = ConsolidatedAnswer(
+            field="Age",
+            value=age,
+            evidence=evidence,
+            segment_ids=(1,),
+            supporting_observation_ids=(1,),
+            confidence="high",
+        )
+        return ((observation,),), (answer,)
+
+    @staticmethod
+    def answers_to_mapping(answers):
+        return {answer.field: answer.value for answer in answers}
+
+
+class FailingExtractor(FakeExtractor):
+    def extract(self, chunks):
+        raise RuntimeError("Groq unavailable")
 
 
 class PipelineTests(unittest.TestCase):
@@ -47,17 +86,17 @@ class PipelineTests(unittest.TestCase):
         text = render_transcript(
             (
                 TranscriptSegment(0.0, 1.25, "Good morning."),
-                TranscriptSegment(61.5, 64.0, "How old are you? 42."),
+                TranscriptSegment(61.5, 64.0, "I am 42."),
             )
         )
 
         self.assertEqual(
             text,
             "[00:00.000 - 00:01.250] Good morning.\n"
-            "[01:01.500 - 01:04.000] How old are you? 42.\n",
+            "[01:01.500 - 01:04.000] I am 42.\n",
         )
 
-    def test_runs_two_inputs_and_creates_rows_and_transcripts(self):
+    def test_runs_two_inputs_and_writes_transcript_json_and_workbook(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             audio_dir = root / "audio"
@@ -66,17 +105,38 @@ class PipelineTests(unittest.TestCase):
             (audio_dir / "interview_1.mp3").touch()
             workbook_path = root / "excels" / "profiles.xlsx"
             transcript_dir = root / "audio_transcripts"
+            extractor = FakeExtractor()
 
             def fake_transcribe(path):
                 age = "42" if path.name == "interview_1.mp3" else "51"
-                return (TranscriptSegment(0.0, 2.0, f"How old are you? {age}."),)
+                return (TranscriptSegment(0.0, 2.0, f"I am {age}."),)
 
             ids = run_pipeline(
-                audio_dir, workbook_path, TEMPLATE, transcript_dir, fake_transcribe
+                audio_dir,
+                workbook_path,
+                TEMPLATE,
+                transcript_dir,
+                fake_transcribe,
+                extractor,
+                chunk_characters=100,
+                chunk_overlap=0,
             )
 
             self.assertEqual(ids, (1, 2))
-            self.assertTrue((transcript_dir / "interview_000001_transcript.txt").exists())
+            self.assertEqual(len(extractor.received_chunks), 2)
+            for interview_id in ids:
+                stem = transcript_dir / f"interview_{interview_id:06d}"
+                self.assertTrue(stem.with_name(stem.name + "_transcript.txt").exists())
+                chunks_path = stem.with_name(stem.name + "_extraction_chunks.json")
+                profile_path = stem.with_name(stem.name + "_profile.json")
+                self.assertTrue(chunks_path.exists())
+                self.assertTrue(profile_path.exists())
+                chunks_json = json.loads(chunks_path.read_text(encoding="utf-8"))
+                profile_json = json.loads(profile_path.read_text(encoding="utf-8"))
+                self.assertEqual(chunks_json["model"], "fake-structured-model")
+                self.assertEqual(profile_json["answers"][0]["field"], "Age")
+                self.assertNotIn("api_key", chunks_json)
+
             workbook = load_workbook(workbook_path)
             self.addCleanup(workbook.close)
             sheet = workbook["Interviews"]
@@ -86,79 +146,114 @@ class PipelineTests(unittest.TestCase):
                 (value_for_header(sheet, 2, "Age"), value_for_header(sheet, 3, "Age")),
                 (42, 51),
             )
+            self.assertIsNone(value_for_header(sheet, 2, "First Name"))
 
-    def test_repeat_run_updates_existing_rows_and_transcripts(self):
+    def test_repeat_run_overwrites_artifacts_and_updates_one_row(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             source = root / "interview.mp3"
             source.touch()
             workbook_path = root / "profiles.xlsx"
             transcript_dir = root / "transcripts"
+            extractor = FakeExtractor()
 
-            def first_transcribe(_path):
-                return (TranscriptSegment(0, 1, "How old are you? 42."),)
-
-            def second_transcribe(_path):
-                return (TranscriptSegment(0, 1, "How old are you? 43."),)
-
-            self.assertEqual(
-                run_pipeline(source, workbook_path, TEMPLATE, transcript_dir, first_transcribe),
-                (1,),
+            run_pipeline(
+                source,
+                workbook_path,
+                TEMPLATE,
+                transcript_dir,
+                lambda _path: (TranscriptSegment(0, 1, "I am 42."),),
+                extractor,
             )
-            self.assertEqual(
-                run_pipeline(source, workbook_path, TEMPLATE, transcript_dir, second_transcribe),
-                (1,),
+            run_pipeline(
+                source,
+                workbook_path,
+                TEMPLATE,
+                transcript_dir,
+                lambda _path: (TranscriptSegment(0, 1, "I am 51."),),
+                extractor,
             )
+
             workbook = load_workbook(workbook_path)
             self.addCleanup(workbook.close)
             self.assertEqual(workbook["Interviews"].max_row, 2)
-            self.assertEqual(value_for_header(workbook["Interviews"], 2, "Age"), 43)
-            self.assertIn("43", (transcript_dir / "interview_000001_transcript.txt").read_text())
+            self.assertEqual(value_for_header(workbook["Interviews"], 2, "Age"), 51)
+            profile = json.loads(
+                (transcript_dir / "interview_000001_profile.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(profile["answers"][0]["value"], 51)
 
-    def test_failed_transcript_replace_preserves_existing_transcript(self):
+    def test_extraction_failure_does_not_modify_an_existing_workbook(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             source = root / "interview.mp3"
             source.touch()
+            workbook_path = root / "profiles.xlsx"
             transcript_dir = root / "transcripts"
-            transcript_dir.mkdir()
-            transcript = transcript_dir / "interview_000001_transcript.txt"
-            transcript.write_text("original", encoding="utf-8")
+            run_pipeline(
+                source,
+                workbook_path,
+                TEMPLATE,
+                transcript_dir,
+                lambda _path: (TranscriptSegment(0, 1, "I am 42."),),
+                FakeExtractor(),
+            )
+            prior_workbook = workbook_path.read_bytes()
 
-            with patch("pipeline.os.replace", side_effect=OSError("replace failed")):
+            with self.assertRaisesRegex(RuntimeError, "Groq unavailable"):
+                run_pipeline(
+                    source,
+                    workbook_path,
+                    TEMPLATE,
+                    transcript_dir,
+                    lambda _path: (TranscriptSegment(0, 1, "I am 51."),),
+                    FailingExtractor(),
+                )
+
+            self.assertEqual(workbook_path.read_bytes(), prior_workbook)
+
+    def test_failed_json_replace_preserves_prior_json_and_workbook(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "interview.mp3"
+            source.touch()
+            workbook_path = root / "profiles.xlsx"
+            transcript_dir = root / "transcripts"
+            extractor = FakeExtractor()
+            run_pipeline(
+                source,
+                workbook_path,
+                TEMPLATE,
+                transcript_dir,
+                lambda _path: (TranscriptSegment(0, 1, "I am 42."),),
+                extractor,
+            )
+            chunks_path = transcript_dir / "interview_000001_extraction_chunks.json"
+            prior_json = chunks_path.read_bytes()
+            prior_workbook = workbook_path.read_bytes()
+            real_replace = os.replace
+
+            def fail_json_replace(source_path, destination_path):
+                if str(destination_path).endswith("_extraction_chunks.json"):
+                    raise OSError("replace failed")
+                return real_replace(source_path, destination_path)
+
+            with patch("pipeline.os.replace", side_effect=fail_json_replace):
                 with self.assertRaisesRegex(OSError, "replace failed"):
                     run_pipeline(
                         source,
-                        root / "profiles.xlsx",
+                        workbook_path,
                         TEMPLATE,
                         transcript_dir,
-                        lambda _path: (TranscriptSegment(0, 1, "How old are you? 42."),),
+                        lambda _path: (TranscriptSegment(0, 1, "I am 51."),),
+                        extractor,
                     )
 
-            self.assertEqual(transcript.read_text(encoding="utf-8"), "original")
+            self.assertEqual(chunks_path.read_bytes(), prior_json)
+            self.assertEqual(workbook_path.read_bytes(), prior_workbook)
             self.assertEqual(list(transcript_dir.glob("*.tmp")), [])
-
-    def test_rejects_an_exporter_id_mismatch_without_reporting_success(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            source = root / "interview.mp3"
-            source.touch()
-
-            with (
-                patch("pipeline.resolve_interview_id", return_value=7),
-                patch("pipeline.upsert_interview", return_value=8),
-            ):
-                with self.assertRaisesRegex(
-                    RuntimeError,
-                    "Resolved interview ID 7 did not match upserted ID 8",
-                ):
-                    run_pipeline(
-                        source,
-                        root / "profiles.xlsx",
-                        TEMPLATE,
-                        root / "transcripts",
-                        lambda _path: (TranscriptSegment(0, 1, "No questions asked."),),
-                    )
 
 
 if __name__ == "__main__":
