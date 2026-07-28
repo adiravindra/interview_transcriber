@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import copy
+import hashlib
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -16,10 +17,17 @@ TEMPLATE_SHEET = "Interviews"
 METADATA_HEADERS = ("Interview ID", "Source Audio", "Transcript Link")
 _PROFILE_START_COLUMN = 4
 _PROFILE_END_COLUMN = 119
+_APPROVED_HEADERS_SHA256 = "11bba874934518dfd2a4c6217e797df9ccb3664bc11abd1237d2fe3b71af56e8"
 
 
 def _headers(sheet) -> tuple[str, ...]:
     return tuple(cell.value for cell in sheet[1])
+
+
+def _headers_fingerprint(headers: tuple[str, ...]) -> str:
+    if not all(isinstance(header, str) for header in headers):
+        return ""
+    return hashlib.sha256("\x1f".join(headers).encode("utf-8")).hexdigest()
 
 
 def validate_headers(
@@ -30,6 +38,7 @@ def validate_headers(
     if (
         len(headers) != 119
         or headers[:3] != METADATA_HEADERS
+        or _headers_fingerprint(expected_headers) != _APPROVED_HEADERS_SHA256
         or headers != expected_headers
     ):
         raise ValueError("Workbook schema must contain the approved 119 headers.")
@@ -110,10 +119,6 @@ def _copy_row_style(sheet, source_row: int, target_row: int) -> None:
         source = sheet.cell(source_row, column)
         target = sheet.cell(target_row, column)
         target._style = copy(source._style)
-        target.number_format = source.number_format
-        target.alignment = copy(source.alignment)
-        target.protection = copy(source.protection)
-        target.border = copy(source.border)
 
 
 def _relative_link(workbook_path: Path, transcript_path: Path) -> str:
@@ -146,6 +151,9 @@ def upsert_interview(
     workbook_path = Path(workbook_path)
     transcript_path = Path(transcript_path)
     expected_headers = _load_approved_headers(template_path)
+    protected_headers = set(record.answers).intersection(METADATA_HEADERS)
+    if protected_headers:
+        raise ValueError(f"Protected workbook field: {sorted(protected_headers)[0]}")
     unknown_headers = set(record.answers).difference(expected_headers)
     if unknown_headers:
         raise ValueError(f"Unknown workbook field: {sorted(unknown_headers)[0]}")
