@@ -1,6 +1,10 @@
 """Immutable data contracts used while parsing interview transcripts."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+
+
+CellValue = str | int | float | bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,3 +26,9 @@ class QuestionOccurrence:
     segment_index: int
     start_offset: int
     end_offset: int
+
+
+@dataclass(frozen=True, slots=True)
+class InterviewRecord:
+    source_audio: str
+    answers: Mapping[str, CellValue]
