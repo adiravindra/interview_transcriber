@@ -138,11 +138,13 @@ class GroqInterviewExtractor:
     ):
         last_validation_error: ValueError | None = None
         last_api_summary: str | None = None
+        attempt_messages = list(messages)
         for attempt in range(self.max_retries):
+            raw_content = ""
             try:
                 request = {
                     "model": self.model_name,
-                    "messages": messages,
+                    "messages": attempt_messages,
                     "temperature": 1,
                     "max_completion_tokens": DEFAULT_MAX_COMPLETION_TOKENS,
                     "top_p": 1,
@@ -167,13 +169,29 @@ class GroqInterviewExtractor:
                         finish_reason = choice.finish_reason
                 if finish_reason == "length":
                     raise ValueError("Groq completion reached its token limit")
-                payload = _parse_json_content("".join(content_parts))
+                raw_content = "".join(content_parts)
+                payload = _parse_json_content(raw_content)
                 return validator(payload)
             except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError) as error:
                 last_validation_error = (
                     error if isinstance(error, ValueError) else ValueError(str(error))
                 )
                 last_api_summary = None
+                if raw_content.strip():
+                    attempt_messages = [
+                        *messages,
+                        {"role": "assistant", "content": raw_content},
+                        {
+                            "role": "user",
+                            "content": (
+                                "Your previous JSON was invalid. Correct it and "
+                                "return only the complete JSON object. Use exact "
+                                "allowed field names and preserve exact question "
+                                "and answer evidence. Validation error: "
+                                f"{last_validation_error}"
+                            ),
+                        },
+                    ]
                 retry_delay = min(2**attempt, 8)
             except Exception as error:
                 last_validation_error = None

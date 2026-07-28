@@ -255,6 +255,30 @@ class GroqInterviewExtractorTests(unittest.TestCase):
             repr(client.chat.completions.calls) + repr(observations),
         )
 
+    def test_validation_retry_supplies_the_invalid_json_and_exact_error(self):
+        client = FakeClient(
+            (
+                observation_payload(field="Do you enjoy traveling?"),
+                observation_payload(),
+            )
+        )
+        extractor = GroqInterviewExtractor(
+            PROFILE_HEADERS,
+            api_key="test-key",
+            max_retries=2,
+            client=client,
+            sleeper=lambda _seconds: None,
+        )
+
+        observations = extractor.extract_chunk(self.chunk)
+
+        self.assertEqual(observations[0].field, "Age")
+        retry_messages = client.chat.completions.calls[1]["messages"]
+        self.assertEqual([message["role"] for message in retry_messages], ["user", "assistant", "user"])
+        self.assertIn("Do you enjoy traveling?", retry_messages[1]["content"])
+        self.assertIn("Unknown workbook field", retry_messages[2]["content"])
+        self.assertIn("exact allowed field names", retry_messages[2]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()
