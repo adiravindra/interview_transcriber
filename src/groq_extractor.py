@@ -187,9 +187,10 @@ class GroqInterviewExtractor:
                                 "Your previous JSON was invalid. Correct it and "
                                 "return only the complete JSON object. Use exact "
                                 "allowed field names. Keep valid observations, but "
-                                "replace invalid evidence and question_evidence: "
-                                "copy exact excerpts from the original transcript "
-                                "chunk. Correct invalid segment IDs as instructed; "
+                                "replace invalid question_evidence with an exact "
+                                "excerpt from the original transcript chunk. evidence "
+                                "may be a concise faithful paraphrase of the answer. "
+                                "Correct invalid segment IDs as instructed; "
                                 "omit any observation that cannot be corrected. "
                                 "Validation error: "
                                 f"{last_validation_error}"
@@ -223,7 +224,8 @@ class GroqInterviewExtractor:
             "boolean containing the candidate's answer. question_evidence is an "
             "exact nonblank excerpt containing the interviewer question that "
             "clearly requests this field. evidence is an exact nonblank excerpt "
-            "containing the candidate answer. question_segment_ids and segment_ids "
+            "or a concise faithful paraphrase of the candidate answer. "
+            "question_segment_ids and segment_ids "
             "are arrays of positive "
             "integers without the S prefix. confidence is high, medium, or low. "
             "Use an empty observations array when nothing is supported.\n\n"
@@ -285,8 +287,6 @@ class GroqInterviewExtractor:
             evidence = item["evidence"]
             if not isinstance(evidence, str) or not evidence.strip():
                 raise ValueError(f"Nonblank evidence is required for field: {field}")
-            if evidence.strip().casefold() not in chunk.text.casefold():
-                raise ValueError(f"evidence is not present in the chunk for field: {field}")
             question_segment_ids = _parse_id_list(
                 item["question_segment_ids"],
                 "question_segment_ids",

@@ -109,8 +109,8 @@ privacy requirements.
 
 - No advanced speaker diarization or speaker recognition.
 - JSON syntax does not guarantee semantic accuracy, so every observation must
-  include separate exact question and answer evidence, valid segment
-  references, and an approved field name.
+  include an exact question excerpt, a quoted or faithfully paraphrased answer,
+  valid segment references, and an approved field name.
 - Overlap duplicates are consolidated locally. Conflicting values are omitted
   rather than guessed.
 - Final output should still be reviewed when used beyond a demo.

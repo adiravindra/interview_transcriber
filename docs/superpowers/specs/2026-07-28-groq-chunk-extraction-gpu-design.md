@@ -17,8 +17,9 @@ below:
   `temperature=1`, `top_p=1`, `reasoning_effort=low`,
   `include_reasoning=false`, and a 2,048-token completion cap;
 - locally validate the complete streamed JSON;
-- require separate exact interviewer-question and candidate-answer evidence
-  plus segment IDs for every observation; and
+- require an exact interviewer-question excerpt, allow candidate-answer
+  evidence to be faithfully paraphrased, and require valid segment IDs for
+  every observation; and
 - consolidate overlap duplicates locally, omitting genuine conflicts.
 
 This replaces strict-schema constrained decoding and the second Groq
@@ -159,7 +160,8 @@ rules:
 - do not treat interviewer wording as the candidate's answer;
 - preserve names, phone numbers, locations, qualifications, and narrative
   meaning;
-- include exact supporting segment IDs and a short evidence excerpt; and
+- include exact supporting segment IDs and a short quoted or paraphrased
+  answer summary; and
 - prefer low confidence or omission over guessing.
 
 The second-pass prompt deduplicates overlap, joins multi-segment answers,

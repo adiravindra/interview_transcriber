@@ -130,6 +130,7 @@ class GroqInterviewExtractorTests(unittest.TestCase):
         prompt_text = call["messages"][0]["content"]
         self.assertIn("sole key is observations", prompt_text)
         self.assertIn("question_evidence", prompt_text)
+        self.assertIn("faithful paraphrase", prompt_text)
         self.assertIn("S0002", prompt_text)
         self.assertIn("Activities/hobbies I enjoy", prompt_text)
 
@@ -170,8 +171,14 @@ class GroqInterviewExtractorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     extractor.extract_chunk(self.chunk)
 
-    def test_rejects_evidence_not_present_in_the_chunk(self):
-        client = FakeClient((observation_payload(evidence="I am 57."),))
+    def test_accepts_a_paraphrased_answer_with_valid_source_segment_ids(self):
+        client = FakeClient(
+            (
+                observation_payload(
+                    evidence="The candidate says they are forty-two years old."
+                ),
+            )
+        )
         extractor = GroqInterviewExtractor(
             PROFILE_HEADERS,
             api_key="test-key",
@@ -179,8 +186,10 @@ class GroqInterviewExtractorTests(unittest.TestCase):
             client=client,
         )
 
-        with self.assertRaisesRegex(ValueError, "evidence"):
-            extractor.extract_chunk(self.chunk)
+        observations = extractor.extract_chunk(self.chunk)
+
+        self.assertEqual(observations[0].value, 42)
+        self.assertEqual(observations[0].segment_ids, (2,))
 
     def test_consolidates_validated_observations_and_omits_unasked_fields(self):
         client = FakeClient((observation_payload(),))
@@ -300,29 +309,6 @@ class GroqInterviewExtractorTests(unittest.TestCase):
         correction = client.chat.completions.calls[1]["messages"][2]["content"]
         self.assertIn("Invalid segment_ids for field: Age", correction)
         self.assertIn("only allowed segment IDs are: 1, 2", correction)
-
-    def test_evidence_validation_retry_requests_replacement_not_preservation(self):
-        client = FakeClient(
-            (
-                observation_payload(evidence="A paraphrase that is not in the chunk."),
-                observation_payload(),
-            )
-        )
-        extractor = GroqInterviewExtractor(
-            PROFILE_HEADERS,
-            api_key="test-key",
-            max_retries=2,
-            client=client,
-            sleeper=lambda _seconds: None,
-        )
-
-        extractor.extract_chunk(self.chunk)
-
-        correction = client.chat.completions.calls[1]["messages"][2]["content"]
-        self.assertIn("replace invalid evidence", correction)
-        self.assertIn("copy exact excerpts from the original transcript chunk", correction)
-        self.assertNotIn("preserve exact question and answer evidence", correction)
-
 
 if __name__ == "__main__":
     unittest.main()
