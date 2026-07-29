@@ -186,8 +186,12 @@ class GroqInterviewExtractor:
                             "content": (
                                 "Your previous JSON was invalid. Correct it and "
                                 "return only the complete JSON object. Use exact "
-                                "allowed field names and preserve exact question "
-                                "and answer evidence. Validation error: "
+                                "allowed field names. Keep valid observations, but "
+                                "replace invalid evidence and question_evidence: "
+                                "copy exact excerpts from the original transcript "
+                                "chunk. Correct invalid segment IDs as instructed; "
+                                "omit any observation that cannot be corrected. "
+                                "Validation error: "
                                 f"{last_validation_error}"
                             ),
                         },

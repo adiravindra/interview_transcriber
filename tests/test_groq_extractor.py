@@ -301,6 +301,28 @@ class GroqInterviewExtractorTests(unittest.TestCase):
         self.assertIn("Invalid segment_ids for field: Age", correction)
         self.assertIn("only allowed segment IDs are: 1, 2", correction)
 
+    def test_evidence_validation_retry_requests_replacement_not_preservation(self):
+        client = FakeClient(
+            (
+                observation_payload(evidence="A paraphrase that is not in the chunk."),
+                observation_payload(),
+            )
+        )
+        extractor = GroqInterviewExtractor(
+            PROFILE_HEADERS,
+            api_key="test-key",
+            max_retries=2,
+            client=client,
+            sleeper=lambda _seconds: None,
+        )
+
+        extractor.extract_chunk(self.chunk)
+
+        correction = client.chat.completions.calls[1]["messages"][2]["content"]
+        self.assertIn("replace invalid evidence", correction)
+        self.assertIn("copy exact excerpts from the original transcript chunk", correction)
+        self.assertNotIn("preserve exact question and answer evidence", correction)
+
 
 if __name__ == "__main__":
     unittest.main()
