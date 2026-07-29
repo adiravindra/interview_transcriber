@@ -20,6 +20,7 @@ from models import (
 CONFIDENCE_VALUES = ("high", "medium", "low")
 DEFAULT_MODEL = "openai/gpt-oss-20b"
 DEFAULT_MAX_COMPLETION_TOKENS = 2048
+MAX_RETRY_DELAY_SECONDS = 60.0
 
 
 def _create_groq_client(api_key: str):
@@ -52,10 +53,10 @@ def _retry_after_seconds(error: Exception, fallback: float) -> float:
     if headers is not None:
         raw_value = headers.get("retry-after")
         try:
-            return max(0.0, float(raw_value))
+            return min(MAX_RETRY_DELAY_SECONDS, max(0.0, float(raw_value)))
         except (TypeError, ValueError):
             pass
-    return fallback
+    return min(MAX_RETRY_DELAY_SECONDS, max(0.0, fallback))
 
 
 def _safe_api_error_summary(error: Exception) -> str:
@@ -244,6 +245,8 @@ class GroqInterviewExtractor:
         )
         return [{"role": "user", "content": prompt}]
 
+
+# add validation for email
     def _validate_observations(
         self,
         payload,

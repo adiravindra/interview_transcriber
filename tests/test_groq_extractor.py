@@ -2,7 +2,11 @@ import json
 import unittest
 from unittest.mock import patch
 
-from groq_extractor import GroqInterviewExtractor
+from groq_extractor import (
+    MAX_RETRY_DELAY_SECONDS,
+    GroqInterviewExtractor,
+    _retry_after_seconds,
+)
 from models import ExtractionObservation, TranscriptChunk
 
 
@@ -104,6 +108,18 @@ class GroqInterviewExtractorTests(unittest.TestCase):
                 GroqInterviewExtractor(PROFILE_HEADERS)
 
         constructor.assert_not_called()
+
+    def test_caps_excessive_server_retry_intervals_for_cli_runs(self):
+        error = RuntimeError("rate limited")
+        error.response = type(
+            "FakeResponse",
+            (),
+            {"headers": {"retry-after": "7200"}},
+        )()
+
+        delay = _retry_after_seconds(error, fallback=2)
+
+        self.assertEqual(delay, MAX_RETRY_DELAY_SECONDS)
 
     def test_gpt_oss_uses_working_streaming_json_request_contract(self):
         client = FakeClient((observation_payload(),))
