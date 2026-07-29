@@ -94,6 +94,13 @@ def _normalized_value(value: CellValue) -> str:
     return " ".join(str(value).split()).casefold().rstrip(".")
 
 
+def _segment_source_text(chunk_text: str, segment_ids: tuple[int, ...]) -> str:
+    prefixes = tuple(f"S{segment_id:04d} " for segment_id in segment_ids)
+    return "\n".join(
+        line for line in chunk_text.splitlines() if line.startswith(prefixes)
+    )
+
+
 class GroqInterviewExtractor:
     """Map transcript chunks to validated workbook answers with traceable evidence."""
 
@@ -303,6 +310,17 @@ class GroqInterviewExtractor:
                 raise ValueError(
                     f"Invalid question_segment_ids for field: {field}; "
                     f"the only allowed segment IDs are: {allowed_segment_ids_text}"
+                )
+            question_source_text = _segment_source_text(
+                chunk.text, question_segment_ids
+            )
+            if (
+                question_evidence.strip().casefold()
+                not in question_source_text.casefold()
+            ):
+                raise ValueError(
+                    "question_evidence is not present in the declared "
+                    f"question_segment_ids for field: {field}"
                 )
             segment_ids = _parse_id_list(item["segment_ids"], "segment_ids")
             if not set(segment_ids).issubset(allowed_segment_ids):

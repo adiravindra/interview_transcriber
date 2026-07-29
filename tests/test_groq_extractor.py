@@ -185,6 +185,17 @@ class GroqInterviewExtractorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     extractor._validate_observations(payload, self.chunk)
 
+    def test_question_excerpt_must_belong_to_its_declared_segment_ids(self):
+        extractor = GroqInterviewExtractor(
+            PROFILE_HEADERS,
+            api_key="test-key",
+            client=FakeClient((observation_payload(),)),
+        )
+        misplaced_question = observation_payload(question_segment_ids=[2])
+
+        with self.assertRaisesRegex(ValueError, "declared question_segment_ids"):
+            extractor._validate_observations(misplaced_question, self.chunk)
+
     def test_accepts_a_paraphrased_answer_with_valid_source_segment_ids(self):
         client = FakeClient(
             (
