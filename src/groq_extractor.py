@@ -135,9 +135,11 @@ class GroqInterviewExtractor:
         *,
         messages: list[dict[str, str]],
         validator: Callable[[object], object],
+        salvage_validator: Callable[[object], object] | None = None,
     ):
         last_validation_error: ValueError | None = None
         last_api_summary: str | None = None
+        last_payload = None
         attempt_messages = list(messages)
         for attempt in range(self.max_retries):
             raw_content = ""
@@ -171,6 +173,7 @@ class GroqInterviewExtractor:
                     raise ValueError("Groq completion reached its token limit")
                 raw_content = "".join(content_parts)
                 payload = _parse_json_content(raw_content)
+                last_payload = payload
                 return validator(payload)
             except (ValueError, TypeError, KeyError, IndexError, json.JSONDecodeError) as error:
                 last_validation_error = (
@@ -207,6 +210,8 @@ class GroqInterviewExtractor:
                 self._sleeper(retry_delay)
 
         if last_validation_error is not None:
+            if salvage_validator is not None and last_payload is not None:
+                return salvage_validator(last_payload)
             raise last_validation_error
         detail = f" ({last_api_summary})" if last_api_summary else ""
         raise RuntimeError(
@@ -318,6 +323,28 @@ class GroqInterviewExtractor:
             )
         return tuple(observations)
 
+    def _salvage_observations(
+        self,
+        payload,
+        chunk: TranscriptChunk,
+    ) -> tuple[ExtractionObservation, ...]:
+        """Keep individually valid observations after correction retries fail."""
+        if not isinstance(payload, dict) or set(payload) != {"observations"}:
+            return ()
+        raw_items = payload["observations"]
+        if not isinstance(raw_items, list):
+            return ()
+
+        observations: list[ExtractionObservation] = []
+        for item in raw_items:
+            try:
+                observations.extend(
+                    self._validate_observations({"observations": [item]}, chunk)
+                )
+            except (ValueError, TypeError, KeyError, IndexError):
+                continue
+        return tuple(observations)
+
     def extract_chunk(
         self,
         chunk: TranscriptChunk,
@@ -326,6 +353,9 @@ class GroqInterviewExtractor:
         return self._request_and_validate(
             messages=self._chunk_messages(chunk),
             validator=lambda payload: self._validate_observations(payload, chunk),
+            salvage_validator=lambda payload: self._salvage_observations(
+                payload, chunk
+            ),
         )
 
     def consolidate(

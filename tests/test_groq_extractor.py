@@ -150,7 +150,12 @@ class GroqInterviewExtractorTests(unittest.TestCase):
         self.assertNotIn("reasoning_effort", call)
         self.assertNotIn("include_reasoning", call)
 
-    def test_rejects_unknown_metadata_blank_evidence_and_invalid_segments(self):
+    def test_strict_validator_rejects_unknown_blank_and_invalid_observations(self):
+        extractor = GroqInterviewExtractor(
+            PROFILE_HEADERS,
+            api_key="test-key",
+            client=FakeClient((observation_payload(),)),
+        )
         invalid_payloads = (
             observation_payload(field="Unknown"),
             observation_payload(field="Interview ID"),
@@ -161,15 +166,8 @@ class GroqInterviewExtractorTests(unittest.TestCase):
         )
         for payload in invalid_payloads:
             with self.subTest(payload=payload):
-                client = FakeClient((payload,))
-                extractor = GroqInterviewExtractor(
-                    PROFILE_HEADERS,
-                    api_key="test-key",
-                    max_retries=1,
-                    client=client,
-                )
                 with self.assertRaises(ValueError):
-                    extractor.extract_chunk(self.chunk)
+                    extractor._validate_observations(payload, self.chunk)
 
     def test_accepts_a_paraphrased_answer_with_valid_source_segment_ids(self):
         client = FakeClient(
@@ -309,6 +307,28 @@ class GroqInterviewExtractorTests(unittest.TestCase):
         correction = client.chat.completions.calls[1]["messages"][2]["content"]
         self.assertIn("Invalid segment_ids for field: Age", correction)
         self.assertIn("only allowed segment IDs are: 1, 2", correction)
+
+    def test_after_retries_drops_only_invalid_observations(self):
+        valid = observation_payload()["observations"][0]
+        invalid = observation_payload(
+            field="Activities/hobbies I enjoy",
+            value="Hiking",
+            segment_ids=[999],
+        )["observations"][0]
+        mixed_payload = {"observations": [valid, invalid]}
+        client = FakeClient((mixed_payload, mixed_payload))
+        extractor = GroqInterviewExtractor(
+            PROFILE_HEADERS,
+            api_key="test-key",
+            max_retries=2,
+            client=client,
+            sleeper=lambda _seconds: None,
+        )
+
+        observations = extractor.extract_chunk(self.chunk)
+
+        self.assertEqual(len(client.chat.completions.calls), 2)
+        self.assertEqual(tuple(item.field for item in observations), ("Age",))
 
 if __name__ == "__main__":
     unittest.main()
